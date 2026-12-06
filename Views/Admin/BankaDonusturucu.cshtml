@@ -124,11 +124,11 @@
 
                         <!-- Soru Tablosu & Zorunlu Alanlar -->
                         <h6 class="fw-bold text-primary mb-3">
-                            <i class="bi bi-question-circle me-1"></i>Soru Tablosu ve Temel Kolonlar
+                            <i class="bi bi-question-circle me-1"></i>Yüklenen (Kaynak) Dosyadaki Soru Tablosu ve Kolonları
                         </h6>
                         <div class="row g-3 mb-4 pb-3 border-bottom">
                             <div class="col-md-6">
-                                <label for="soruTabloAdi" class="form-label fw-semibold">Soru Tablosu Adı <span class="text-danger">*</span></label>
+                                <label for="soruTabloAdi" class="form-label fw-semibold">Kaynak Soru Tablosu Adı <span class="text-danger">*</span></label>
                                 <input type="text" class="form-control" id="soruTabloAdi" name="SoruTabloAdi" value="SORULAR" required placeholder="Örn: SORULAR">
                             </div>
                             <div class="col-md-6">
@@ -150,7 +150,7 @@
                         <!-- Şık Kolonları (Opsiyonel) -->
                         <div class="d-flex justify-content-between align-items-center mb-2">
                             <h6 class="fw-bold text-primary mb-0">
-                                <i class="bi bi-ui-checks me-1"></i>Ayrı Şık Kolonları (Opsiyonel)
+                                <i class="bi bi-ui-checks me-1"></i>Yüklenen (Kaynak) Dosyadaki Şık Kolonları (Opsiyonel)
                             </h6>
                             <small class="text-muted">Şıklar soru görseline gömülüyse boş bırakabilirsiniz.</small>
                         </div>
@@ -174,7 +174,7 @@
 
                         <!-- Konu Eşleşmesi (Opsiyonel) -->
                         <h6 class="fw-bold text-primary mb-3">
-                            <i class="bi bi-diagram-3 me-1"></i>Konu ve Ders Eşleşmesi (Opsiyonel)
+                            <i class="bi bi-diagram-3 me-1"></i>Yüklenen (Kaynak) Dosyadaki Konu Eşleşmesi (Opsiyonel)
                         </h6>
                         <div class="row g-3">
                             <div class="col-md-6">
@@ -307,6 +307,10 @@
                 body: formData
             });
 
+            if (!res.ok) {
+                throw new Error(`Sunucu hatası: ${res.status} ${res.statusText}`);
+            }
+
             const data = await res.json();
             spinner.classList.add('d-none');
 
@@ -331,10 +335,13 @@
                     };
                     tablesContainer.appendChild(item);
                 });
+            } else if (!data.basarili && data.mesaj) {
+                alert('Şema analizi uyarısı: ' + data.mesaj);
             }
         } catch (err) {
             spinner.classList.add('d-none');
             console.error('Şema analizi hatası:', err);
+            alert('Dosya analiz edilirken hata oluştu: ' + err.message);
         }
     }
 

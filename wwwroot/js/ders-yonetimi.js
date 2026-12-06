@@ -1,11 +1,11 @@
-/**
- * DERS YÖNETİMİ MODÜLÜ
+﻿/**
+ * DERS YÃ–NETÄ°MÄ° MODÃœLÃœ
  * 
- * Bu dosya Ders/Konu/Kazanım hiyerarşisini yönetir.
- * Bu kodu başka bir sayfaya taşımak için:
- * 1. Bu JS dosyasını sayfanıza dahil edin
- * 2. Aşağıdaki HTML kodunu sayfanıza ekleyin (HTML bölümüne bakın)
- * 3. Backend endpoint'lerinin hazır olduğundan emin olun
+ * Bu dosya Ders/Konu/KazanÄ±m hiyerarÅŸisini yÃ¶netir.
+ * Bu kodu baÅŸka bir sayfaya taÅŸÄ±mak iÃ§in:
+ * 1. Bu JS dosyasÄ±nÄ± sayfanÄ±za dahil edin
+ * 2. AÅŸaÄŸÄ±daki HTML kodunu sayfanÄ±za ekleyin (HTML bÃ¶lÃ¼mÃ¼ne bakÄ±n)
+ * 3. Backend endpoint'lerinin hazÄ±r olduÄŸundan emin olun
  */
 
 // Global notification helper (if not already defined)
@@ -41,16 +41,16 @@ if (typeof window.showNotification !== 'function') {
 }
 
 // ============================================
-// GLOBAL DEĞİŞKENLER - DERS YÖNETİMİ
+// GLOBAL DEÄÄ°ÅKENLER - DERS YÃ–NETÄ°MÄ°
 // ============================================
 
-let seciliDersId = null;      // Seçili ders ID'si
-let seciliKonuId = null;      // Seçili konu ID'si
-let seciliKazanimId = null;   // Seçili kazanım ID'si
+var seciliDersId = null;      // SeÃ§ili ders ID'si
+var seciliKonuId = null;      // SeÃ§ili konu ID'si
+var seciliKazanimId = null;   // SeÃ§ili kazanÄ±m ID'si
 let dersEkleModal = null;     // Modal instance
 
 // ============================================
-// BAŞLATMA FONKSİYONU
+// BAÅLATMA FONKSÄ°YONU
 // ============================================
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -58,16 +58,16 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 function initializeDersYonetimi() {
-    // Modal instance'ını oluştur
+    // Modal instance'Ä±nÄ± oluÅŸtur
     const modalElement = document.getElementById('dersEkleModal');
     if (modalElement) {
         dersEkleModal = new bootstrap.Modal(modalElement);
     }
     
-    // Event listener'ları bağla
+    // Event listener'larÄ± baÄŸla
     bindDersYonetimiEvents();
     
-    console.log('✅ Ders Yönetimi modülü başlatıldı');
+    console.log('âœ… Ders YÃ¶netimi modÃ¼lÃ¼ baÅŸlatÄ±ldÄ±');
 }
 
 // ============================================
@@ -75,31 +75,31 @@ function initializeDersYonetimi() {
 // ============================================
 
 function bindDersYonetimiEvents() {
-    // Ders Ekle butonu - Modalı açar
+    // Ders Ekle butonu - ModalÄ± aÃ§ar
     const dersEkleBtn = document.getElementById('dersEkleBtn');
     if (dersEkleBtn) {
         dersEkleBtn.addEventListener('click', dersEkleModalAc);
     }
     
-    // DERS İŞLEMLERİ
+    // DERS Ä°ÅLEMLERÄ°
     document.getElementById('dersEkleOnayBtn')?.addEventListener('click', dersEkle);
     document.getElementById('dersSilBtn')?.addEventListener('click', dersSil);
     
-    // KONU İŞLEMLERİ
+    // KONU Ä°ÅLEMLERÄ°
     document.getElementById('konuEkleOnayBtn')?.addEventListener('click', konuEkle);
     document.getElementById('konuSilBtn')?.addEventListener('click', konuSil);
     
-    // KAZANIM İŞLEMLERİ
+    // KAZANIM Ä°ÅLEMLERÄ°
     document.getElementById('kazanimEkleOnayBtn')?.addEventListener('click', kazanimEkle);
     document.getElementById('kazanimSilBtn')?.addEventListener('click', kazanimSil);
 }
 
 // ============================================
-// MODAL AÇMA FONKSİYONU
+// MODAL AÃ‡MA FONKSÄ°YONU
 // ============================================
 
 /**
- * Ders yönetimi modalını açar ve dersleri yükler
+ * Ders yÃ¶netimi modalÄ±nÄ± aÃ§ar ve dersleri yÃ¼kler
  */
 async function dersEkleModalAc() {
     if (dersEkleModal) {
@@ -109,11 +109,11 @@ async function dersEkleModalAc() {
 }
 
 // ============================================
-// DERS İŞLEMLERİ
+// DERS Ä°ÅLEMLERÄ°
 // ============================================
 
 /**
- * Kullanıcının derslerini backend'den çeker ve listeler
+ * KullanÄ±cÄ±nÄ±n derslerini backend'den Ã§eker ve listeler
  */
 async function dersleriYukle() {
     try {
@@ -122,14 +122,14 @@ async function dersleriYukle() {
         const response = await fetch('/mgtest/GetDersler');
         
         if (!response.ok) {
-            throw new Error('Dersler yüklenemedi');
+            throw new Error('Dersler yÃ¼klenemedi');
         }
         
         const dersler = await response.json();
         
         let html = '';
         if (dersler.length === 0) {
-            html = '<li class="list-group-item text-muted text-center">Henüz ders eklenmemiş</li>';
+            html = '<li class="list-group-item text-muted text-center">HenÃ¼z ders eklenmemiÅŸ</li>';
         } else {
             dersler.forEach(d => {
                 html += `
@@ -146,34 +146,34 @@ async function dersleriYukle() {
         
         document.getElementById('dersListesi').innerHTML = html;
         
-        // Seçili dersi temizle
+        // SeÃ§ili dersi temizle
         seciliDersId = null;
         konulariTemizle();
         kazanimlariTemizle();
         
     } catch (error) {
-        console.error('Ders yükleme hatası:', error);
-        showNotification('Dersler yüklenirken bir hata oluştu', 'error');
+        console.error('Ders yÃ¼kleme hatasÄ±:', error);
+        showNotification('Dersler yÃ¼klenirken bir hata oluÅŸtu', 'error');
         document.getElementById('dersListesi').innerHTML = 
-            '<li class="list-group-item text-danger">Yükleme hatası</li>';
+            '<li class="list-group-item text-danger">YÃ¼kleme hatasÄ±</li>';
     }
 }
 
 /**
- * Ders seçildiğinde çağrılır
+ * Ders seÃ§ildiÄŸinde Ã§aÄŸrÄ±lÄ±r
  */
 window.dersSec = function(id, element) {
     seciliDersId = id;
     
-    // Tüm derslerin active class'ını kaldır
+    // TÃ¼m derslerin active class'Ä±nÄ± kaldÄ±r
     document.querySelectorAll('#dersListesi .list-group-item').forEach(item => {
         item.classList.remove('active');
     });
     
-    // Seçili dersi vurgula
+    // SeÃ§ili dersi vurgula
     element.classList.add('active');
     
-    // İlgili konuları yükle
+    // Ä°lgili konularÄ± yÃ¼kle
     konulariYukle();
 }
 
@@ -185,7 +185,7 @@ async function dersEkle() {
     const dersAdi = dersAdiInput.value.trim();
     
     if (!dersAdi) {
-        showNotification('Ders adı boş olamaz!', 'warning');
+        showNotification('Ders adÄ± boÅŸ olamaz!', 'warning');
         return;
     }
     
@@ -204,10 +204,10 @@ async function dersEkle() {
             showNotification('Ders eklendi', 'success');
             dersAdiInput.value = '';
             
-            // Dersleri tekrar yükle
+            // Dersleri tekrar yÃ¼kle
             await dersleriYukle();
             
-            // Yeni eklenen dersi otomatik seç
+            // Yeni eklenen dersi otomatik seÃ§
             if (result.ders && result.ders.id) {
                 setTimeout(() => {
                     const newDersElement = document.querySelector(`#dersListesi .list-group-item[data-id='${result.ders.id}']`);
@@ -220,21 +220,21 @@ async function dersEkle() {
             showNotification(result.message || 'Ders eklenemedi', 'error');
         }
     } catch (error) {
-        console.error('Ders ekleme hatası:', error);
-        showNotification('Ders eklenirken bir hata oluştu', 'error');
+        console.error('Ders ekleme hatasÄ±:', error);
+        showNotification('Ders eklenirken bir hata oluÅŸtu', 'error');
     }
 }
 
 /**
- * Seçili dersi siler
+ * SeÃ§ili dersi siler
  */
 async function dersSil() {
     if (!seciliDersId) {
-        showNotification('Lütfen silinecek bir ders seçin', 'warning');
+        showNotification('LÃ¼tfen silinecek bir ders seÃ§in', 'warning');
         return;
     }
     
-    if (!confirm('Bu ders ve altındaki tüm konular/kazanımlar silinecek. Emin misiniz?')) {
+    if (!confirm('Bu ders ve altÄ±ndaki tÃ¼m konular/kazanÄ±mlar silinecek. Emin misiniz?')) {
         return;
     }
     
@@ -256,17 +256,17 @@ async function dersSil() {
             showNotification(result.message || 'Ders silinemedi', 'error');
         }
     } catch (error) {
-        console.error('Ders silme hatası:', error);
-        showNotification('Ders silinirken bir hata oluştu', 'error');
+        console.error('Ders silme hatasÄ±:', error);
+        showNotification('Ders silinirken bir hata oluÅŸtu', 'error');
     }
 }
 
 // ============================================
-// KONU İŞLEMLERİ
+// KONU Ä°ÅLEMLERÄ°
 // ============================================
 
 /**
- * Seçili derse ait konuları yükler
+ * SeÃ§ili derse ait konularÄ± yÃ¼kler
  */
 async function konulariYukle() {
     if (!seciliDersId) {
@@ -282,7 +282,7 @@ async function konulariYukle() {
         
         let html = '';
         if (konular.length === 0) {
-            html = '<li class="list-group-item text-muted text-center">Henüz konu eklenmemiş</li>';
+            html = '<li class="list-group-item text-muted text-center">HenÃ¼z konu eklenmemiÅŸ</li>';
         } else {
             konular.forEach(k => {
                 html += `
@@ -302,8 +302,8 @@ async function konulariYukle() {
         kazanimlariTemizle();
         
     } catch (error) {
-        console.error('Konu yükleme hatası:', error);
-        showNotification('Konular yüklenirken bir hata oluştu', 'error');
+        console.error('Konu yÃ¼kleme hatasÄ±:', error);
+        showNotification('Konular yÃ¼klenirken bir hata oluÅŸtu', 'error');
     }
 }
 
@@ -312,13 +312,13 @@ async function konulariYukle() {
  */
 function konulariTemizle() {
     document.getElementById('konuListesi').innerHTML = 
-        '<li class="list-group-item text-muted text-center">Önce bir ders seçin</li>';
+        '<li class="list-group-item text-muted text-center">Ã–nce bir ders seÃ§in</li>';
     seciliKonuId = null;
     kazanimlariTemizle();
 }
 
 /**
- * Konu seçildiğinde çağrılır
+ * Konu seÃ§ildiÄŸinde Ã§aÄŸrÄ±lÄ±r
  */
 window.konuSec = function(id, element) {
     seciliKonuId = id;
@@ -336,7 +336,7 @@ window.konuSec = function(id, element) {
  */
 async function konuEkle() {
     if (!seciliDersId) {
-        showNotification('Önce bir ders seçin!', 'warning');
+        showNotification('Ã–nce bir ders seÃ§in!', 'warning');
         return;
     }
     
@@ -344,7 +344,7 @@ async function konuEkle() {
     const konuAdi = konuAdiInput.value.trim();
     
     if (!konuAdi) {
-        showNotification('Konu adı boş olamaz!', 'warning');
+        showNotification('Konu adÄ± boÅŸ olamaz!', 'warning');
         return;
     }
     
@@ -376,21 +376,21 @@ async function konuEkle() {
             showNotification(result.message || 'Konu eklenemedi', 'error');
         }
     } catch (error) {
-        console.error('Konu ekleme hatası:', error);
-        showNotification('Konu eklenirken bir hata oluştu', 'error');
+        console.error('Konu ekleme hatasÄ±:', error);
+        showNotification('Konu eklenirken bir hata oluÅŸtu', 'error');
     }
 }
 
 /**
- * Seçili konuyu siler
+ * SeÃ§ili konuyu siler
  */
 async function konuSil() {
     if (!seciliKonuId) {
-        showNotification('Lütfen silinecek bir konu seçin', 'warning');
+        showNotification('LÃ¼tfen silinecek bir konu seÃ§in', 'warning');
         return;
     }
     
-    if (!confirm('Bu konu ve altındaki tüm kazanımlar silinecek. Emin misiniz?')) {
+    if (!confirm('Bu konu ve altÄ±ndaki tÃ¼m kazanÄ±mlar silinecek. Emin misiniz?')) {
         return;
     }
     
@@ -412,17 +412,17 @@ async function konuSil() {
             showNotification(result.message || 'Konu silinemedi', 'error');
         }
     } catch (error) {
-        console.error('Konu silme hatası:', error);
-        showNotification('Konu silinirken bir hata oluştu', 'error');
+        console.error('Konu silme hatasÄ±:', error);
+        showNotification('Konu silinirken bir hata oluÅŸtu', 'error');
     }
 }
 
 // ============================================
-// KAZANIM İŞLEMLERİ
+// KAZANIM Ä°ÅLEMLERÄ°
 // ============================================
 
 /**
- * Seçili konuya ait kazanımları yükler
+ * SeÃ§ili konuya ait kazanÄ±mlarÄ± yÃ¼kler
  */
 async function kazanimlariYukle() {
     if (!seciliKonuId) {
@@ -438,7 +438,7 @@ async function kazanimlariYukle() {
         
         let html = '';
         if (kazanimlar.length === 0) {
-            html = '<li class="list-group-item text-muted text-center">Henüz kazanım eklenmemiş</li>';
+            html = '<li class="list-group-item text-muted text-center">HenÃ¼z kazanÄ±m eklenmemiÅŸ</li>';
         } else {
             kazanimlar.forEach(kz => {
                 html += `
@@ -457,22 +457,22 @@ async function kazanimlariYukle() {
         seciliKazanimId = null;
         
     } catch (error) {
-        console.error('Kazanım yükleme hatası:', error);
-        showNotification('Kazanımlar yüklenirken bir hata oluştu', 'error');
+        console.error('KazanÄ±m yÃ¼kleme hatasÄ±:', error);
+        showNotification('KazanÄ±mlar yÃ¼klenirken bir hata oluÅŸtu', 'error');
     }
 }
 
 /**
- * Kazanım listesini temizler
+ * KazanÄ±m listesini temizler
  */
 function kazanimlariTemizle() {
     document.getElementById('kazanimListesi').innerHTML = 
-        '<li class="list-group-item text-muted text-center">Önce bir konu seçin</li>';
+        '<li class="list-group-item text-muted text-center">Ã–nce bir konu seÃ§in</li>';
     seciliKazanimId = null;
 }
 
 /**
- * Kazanım seçildiğinde çağrılır
+ * KazanÄ±m seÃ§ildiÄŸinde Ã§aÄŸrÄ±lÄ±r
  */
 window.kazanimSec = function(id, element) {
     seciliKazanimId = id;
@@ -485,11 +485,11 @@ window.kazanimSec = function(id, element) {
 }
 
 /**
- * Yeni kazanım ekler
+ * Yeni kazanÄ±m ekler
  */
 async function kazanimEkle() {
     if (!seciliKonuId) {
-        showNotification('Önce bir konu seçin!', 'warning');
+        showNotification('Ã–nce bir konu seÃ§in!', 'warning');
         return;
     }
     
@@ -497,7 +497,7 @@ async function kazanimEkle() {
     const kazanimAdi = kazanimAdiInput.value.trim();
     
     if (!kazanimAdi) {
-        showNotification('Kazanım adı boş olamaz!', 'warning');
+        showNotification('KazanÄ±m adÄ± boÅŸ olamaz!', 'warning');
         return;
     }
     
@@ -513,7 +513,7 @@ async function kazanimEkle() {
         const result = await response.json();
         
         if (result.success) {
-            showNotification('Kazanım eklendi', 'success');
+            showNotification('KazanÄ±m eklendi', 'success');
             kazanimAdiInput.value = '';
             await kazanimlariYukle();
             
@@ -526,24 +526,24 @@ async function kazanimEkle() {
                 }, 100);
             }
         } else {
-            showNotification(result.message || 'Kazanım eklenemedi', 'error');
+            showNotification(result.message || 'KazanÄ±m eklenemedi', 'error');
         }
     } catch (error) {
-        console.error('Kazanım ekleme hatası:', error);
-        showNotification('Kazanım eklenirken bir hata oluştu', 'error');
+        console.error('KazanÄ±m ekleme hatasÄ±:', error);
+        showNotification('KazanÄ±m eklenirken bir hata oluÅŸtu', 'error');
     }
 }
 
 /**
- * Seçili kazanımı siler
+ * SeÃ§ili kazanÄ±mÄ± siler
  */
 async function kazanimSil() {
     if (!seciliKazanimId) {
-        showNotification('Lütfen silinecek bir kazanım seçin', 'warning');
+        showNotification('LÃ¼tfen silinecek bir kazanÄ±m seÃ§in', 'warning');
         return;
     }
     
-    if (!confirm('Bu kazanım silinecek. Emin misiniz?')) {
+    if (!confirm('Bu kazanÄ±m silinecek. Emin misiniz?')) {
         return;
     }
     
@@ -559,23 +559,23 @@ async function kazanimSil() {
         const result = await response.json();
         
         if (result.success) {
-            showNotification('Kazanım silindi', 'success');
+            showNotification('KazanÄ±m silindi', 'success');
             await kazanimlariYukle();
         } else {
-            showNotification(result.message || 'Kazanım silinemedi', 'error');
+            showNotification(result.message || 'KazanÄ±m silinemedi', 'error');
         }
     } catch (error) {
-        console.error('Kazanım silme hatası:', error);
-        showNotification('Kazanım silinirken bir hata oluştu', 'error');
+        console.error('KazanÄ±m silme hatasÄ±:', error);
+        showNotification('KazanÄ±m silinirken bir hata oluÅŸtu', 'error');
     }
 }
 
 // ============================================
-// YARDIMCI FONKSİYONLAR
+// YARDIMCI FONKSÄ°YONLAR
 // ============================================
 
 /**
- * Yükleme spinner'ı gösterir
+ * YÃ¼kleme spinner'Ä± gÃ¶sterir
  */
 function showLoadingSpinner(elementId) {
     const element = document.getElementById(elementId);
@@ -583,16 +583,16 @@ function showLoadingSpinner(elementId) {
         element.innerHTML = `
             <li class="list-group-item text-center">
                 <div class="spinner-border spinner-border-sm text-primary" role="status">
-                    <span class="visually-hidden">Yükleniyor...</span>
+                    <span class="visually-hidden">YÃ¼kleniyor...</span>
                 </div>
-                Yükleniyor...
+                YÃ¼kleniyor...
             </li>
         `;
     }
 }
 
-// showNotification fonksiyonu ana dosyada (soru-bankasi.js) tanımlı
-// Eğer bu dosya bağımsız kullanılacaksa, aşağıdaki fonksiyonu ekleyin:
+// showNotification fonksiyonu ana dosyada (soru-bankasi.js) tanÄ±mlÄ±
+// EÄŸer bu dosya baÄŸÄ±msÄ±z kullanÄ±lacaksa, aÅŸaÄŸÄ±daki fonksiyonu ekleyin:
 
 /*
 function showNotification(message, type = 'info') {
@@ -619,24 +619,24 @@ function showNotification(message, type = 'info') {
     }, 3000);
 }
 // ============================================
-// EXCEL İŞLEMLERİ
+// EXCEL Ä°ÅLEMLERÄ°
 // ============================================
 
 /**
- * Excel şablonunu indirir
+ * Excel ÅŸablonunu indirir
  */
 window.dersSablonIndir = function() {
     window.location.href = '/mgtest/DownloadDersSablon';
 }
 
 /**
- * Excel dosyasını yükler
+ * Excel dosyasÄ±nÄ± yÃ¼kler
  */
 window.dersExcelYukle = async function(event) {
     const file = event.target.files[0];
     if (!file) return;
 
-    if (!confirm(`${file.name} dosyasındaki veriler yüklenecek. Devam edilsin mi?`)) {
+    if (!confirm(`${file.name} dosyasÄ±ndaki veriler yÃ¼klenecek. Devam edilsin mi?`)) {
         event.target.value = '';
         return;
     }
@@ -645,11 +645,11 @@ window.dersExcelYukle = async function(event) {
     formData.append('file', file);
 
     try {
-        // Yükleme göstergesi
+        // YÃ¼kleme gÃ¶stergesi
         const uploadBtn = document.querySelector('button[onclick*="dersExcelInput"]');
         const originalHtml = uploadBtn.innerHTML;
         uploadBtn.disabled = true;
-        uploadBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Yükleniyor...';
+        uploadBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> YÃ¼kleniyor...';
 
         const response = await fetch('/mgtest/UploadDersExcel', {
             method: 'POST',
@@ -663,7 +663,7 @@ window.dersExcelYukle = async function(event) {
             // Listeyi yenile
             await dersleriYukle();
         } else {
-            showNotification(result.message || 'Yükleme başarısız', 'error');
+            showNotification(result.message || 'YÃ¼kleme baÅŸarÄ±sÄ±z', 'error');
         }
 
         // Butonu eski haline getir
@@ -672,12 +672,12 @@ window.dersExcelYukle = async function(event) {
         event.target.value = '';
 
     } catch (error) {
-        console.error('Excel yükleme hatası:', error);
-        showNotification('Excel yüklenirken bir hata oluştu', 'error');
+        console.error('Excel yÃ¼kleme hatasÄ±:', error);
+        showNotification('Excel yÃ¼klenirken bir hata oluÅŸtu', 'error');
         
         const uploadBtn = document.querySelector('button[onclick*="dersExcelInput"]');
         uploadBtn.disabled = false;
-        uploadBtn.innerHTML = '<i class="bi bi-upload"></i> Excel\'den Yükle';
+        uploadBtn.innerHTML = '<i class="bi bi-upload"></i> Excel\'den YÃ¼kle';
         event.target.value = '';
     }
 }

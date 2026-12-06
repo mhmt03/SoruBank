@@ -87,7 +87,7 @@ namespace mgtest.Controllers
                 }
 
                 // Sütun sayısına göre uygun şablonu belirle
-                string sablonAdi = sutunSayisi == 3 ? "3_.docx" : $"{sutunSayisi}.docx";
+                string sablonAdi = $"{sutunSayisi}.docx";
                 string sablonYolu = $"templates/{sablonAdi}";
 
                 var options = new ExportOptions
@@ -152,7 +152,7 @@ namespace mgtest.Controllers
                 }
 
                 // Sütun sayısına göre uygun şablonu belirle
-                string sablonAdi = sutunSayisi == 3 ? "3_.docx" : $"{sutunSayisi}.docx";
+                string sablonAdi = $"{sutunSayisi}.docx";
                 string sablonYolu = $"templates/{sablonAdi}";
 
                 var options = new ExportOptions

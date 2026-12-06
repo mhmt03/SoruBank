@@ -979,7 +979,7 @@ namespace mgtest.Controllers
 
             try
             {
-                string sablonAdi = request.SutunSayisi == 3 ? "3_.docx" : $"{request.SutunSayisi}.docx";
+                string sablonAdi = $"{request.SutunSayisi}.docx";
                 string sablonYolu = $"templates/{sablonAdi}";
                 Console.WriteLine($"[EXPORT] KullanÄ±lacak ÅŸablon dosyasÄ±: wwwroot/{sablonYolu}");
 
@@ -987,8 +987,19 @@ namespace mgtest.Controllers
                 {
                     AnahtarEkle = request.AnahtarEkle,
                     SablonDosyaYolu = sablonYolu,
-                    HeaderMetni = request.Baslik, // ExportService iÃ§inde {baslik} yerine kullanÄ±lacak
-                    DetayliCevapAnahtari = request.DetayliCevapAnahtari
+                    HeaderMetni = request.Baslik,
+                    FooterMetni = request.AltBilgi,
+                    SutunSayisi = request.SutunSayisi > 0 ? request.SutunSayisi : 2,
+                    DetayliCevapAnahtari = request.DetayliCevapAnahtari,
+                    GosterOgrenciBilgi = request.GosterOgrenciBilgi,
+                    GosterSayfaNo = request.GosterSayfaNo,
+                    GosterUstAltBilgi = request.GosterUstAltBilgi,
+                    Hizalama = request.Hizalama ?? "left",
+                    ResimBoyutu = request.ResimBoyutu ?? "optimize",
+                    OptimizasyonOlsunMu = request.OptimizasyonOlsunMu,
+                    SoruBoslukSatir = Math.Clamp(request.SoruBoslukSatir, 0, 15),
+                    AnahtarKonum = request.AnahtarKonum ?? "yeniSayfa",
+                    LogoBase64 = request.LogoBase64
                 };
 
                 byte[] fileContent;

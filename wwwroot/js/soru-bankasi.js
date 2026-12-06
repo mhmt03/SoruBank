@@ -1,7 +1,39 @@
 function safeGetElementById(id) { return document.getElementById(id); }
 window.safeGetElementById = safeGetElementById;
 
-// GLOBAL DEĞİŞKENLER
+function showGlobalLoader(title, subtitle) {
+    const overlay = document.getElementById('globalLoadingOverlay');
+    if (!overlay) return;
+    const titleEl = document.getElementById('globalLoadingTitle');
+    const subEl = document.getElementById('globalLoadingSubtitle');
+    if (titleEl && title) titleEl.textContent = title;
+    if (subEl && subtitle) subEl.textContent = subtitle;
+    overlay.style.opacity = '1';
+    overlay.classList.remove('d-none');
+    overlay.style.display = 'flex';
+}
+window.showGlobalLoader = showGlobalLoader;
+
+function updateGlobalLoader(title, subtitle) {
+    const titleEl = document.getElementById('globalLoadingTitle');
+    const subEl = document.getElementById('globalLoadingSubtitle');
+    if (titleEl && title) titleEl.textContent = title;
+    if (subEl && subtitle) subEl.textContent = subtitle;
+}
+window.updateGlobalLoader = updateGlobalLoader;
+
+function hideGlobalLoader() {
+    const overlay = document.getElementById('globalLoadingOverlay');
+    if (!overlay) return;
+    overlay.style.opacity = '0';
+    setTimeout(() => {
+        overlay.classList.add('d-none');
+        overlay.style.display = 'none';
+    }, 200);
+}
+window.hideGlobalLoader = hideGlobalLoader;
+
+// GLOBAL DEÄİÅKENLER
 let sorular = []; 
 let duzenlenenSoruIndex = null; 
 let cropper = null; 
@@ -9,6 +41,8 @@ let soruResmiBase64 = null;
 let secilenMaxGenislik = 800;
 let soruEkleModal = null;
 let cropperModal = null;
+let soruOnizlemeModal = null;
+let aktifOnizlemeIndex = 0;
 
 // ============================================
 // INDEXEDDB YÖNETİMİ (Yüksek Kapasite)
@@ -36,7 +70,8 @@ const dbHandler = {
         });
     },
 
-    save(key, data) {
+    async save(key, data) {
+        if (!this.db) await this.init();
         return new Promise((resolve, reject) => {
             const transaction = this.db.transaction([this.storeName], 'readwrite');
             const store = transaction.objectStore(this.storeName);
@@ -46,7 +81,8 @@ const dbHandler = {
         });
     },
 
-    get(key) {
+    async get(key) {
+        if (!this.db) await this.init();
         return new Promise((resolve, reject) => {
             const transaction = this.db.transaction([this.storeName], 'readonly');
             const store = transaction.objectStore(this.storeName);
@@ -72,7 +108,13 @@ async function saveToWorkspace() {
 async function loadFromWorkspace() {
     try {
         const savedSorular = await dbHandler.get('sorular');
-        if (savedSorular && Array.isArray(savedSorular)) {
+        if (savedSorular && Array.isArray(savedSorular) && savedSorular.length > 0) {
+            showGlobalLoader("Soru Bankası Yükleniyor...", `${savedSorular.length} adet soru ve görseller çalışma alanına aktarılıyor...`);
+            sorular = savedSorular;
+            // Tarayıcıya loader'ı çizmesi için kısa bir gecikme ver
+            await new Promise(r => setTimeout(r, 60));
+            guncelleSoruListesi();
+        } else if (savedSorular && Array.isArray(savedSorular)) {
             sorular = savedSorular;
             guncelleSoruListesi();
         }
@@ -84,6 +126,10 @@ async function loadFromWorkspace() {
         }
     } catch (err) {
         console.error('Yükleme hatası:', err);
+    } finally {
+        setTimeout(() => {
+            hideGlobalLoader();
+        }, 300);
     }
 }
 
@@ -92,7 +138,7 @@ function saveToLocalStorage() { saveToWorkspace(); }
 function loadSorular() { loadFromWorkspace(); }
 
 // ============================================
-// SAYFA YÜKLENDİĞİNDE ÇALIŞACAK FONKSİYONLAR
+// SAYFA YÜKLENDİÄİNDE ÇALIÅACAK FONKSİYONLAR
 // ============================================
 
 document.addEventListener('DOMContentLoaded', function () {
@@ -103,6 +149,10 @@ function initializeApp() {
     // Modal instance'larını oluştur
     soruEkleModal = new bootstrap.Modal(document.getElementById('soruEkleModal'));
     cropperModal = new bootstrap.Modal(document.getElementById('cropperModal'));
+    const onizlemeEl = document.getElementById('soruOnizlemeModal');
+    if (onizlemeEl) {
+        soruOnizlemeModal = new bootstrap.Modal(onizlemeEl);
+    }
 
 
     // Event listener'ları bağla
@@ -113,6 +163,9 @@ function initializeApp() {
 
     // Sortable'ı başlat (sürükle-bırak için)
     initializeSortable();
+
+    // Sütun görünüm düzenini yükle
+    applyInitialCardLayout();
 
     // IndexedDB'yi başlat
     dbHandler.init().then(() => {
@@ -127,7 +180,10 @@ function initializeApp() {
         const modalEl = document.getElementById('soruEkleModal');
         const isModalOpen = modalEl && modalEl.classList.contains('show');
 
-        // Ctrl + K veya Cmd + K kısayolu ile kaydet
+        const pdfModalEl = document.getElementById('pdfSecModal');
+        const isPdfModalOpen = pdfModalEl && pdfModalEl.classList.contains('show');
+
+        // Ctrl + K veya Cmd + K kısayolu ile Soru Ekle modalını kaydet
         if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
             if (isModalOpen) {
                 e.preventDefault();
@@ -137,8 +193,99 @@ function initializeApp() {
             }
         }
 
+
+        // Alt + Q ile PDF seri modunda soru ekle
+        if (isPdfModalOpen && e.altKey && !e.ctrlKey && !e.metaKey && ((e.key || '').toLowerCase() === 'q' || e.code === 'KeyQ')) {
+            if (document.getElementById('pdfSeriEkleBtn')?.style.display !== 'none') {
+                e.preventDefault();
+                e.stopPropagation();
+                document.getElementById('pdfSeriEkleBtn')?.click();
+                return;
+            }
+        }
+
+
+        // Alt + S ile pdf kırpma alanını sıfırla
+        if (isPdfModalOpen && e.altKey && (e.key === 's' || e.key === 'S')) {
+            e.preventDefault();
+            e.stopPropagation();
+            const activeCropper = window.pdfCropper || pdfCropper;
+            if (activeCropper) {
+                activeCropper.clear(); // Clear the crop box
+                if (typeof showNotification === 'function') {
+                    showNotification('Kırpma alanı temizlendi.', 'info');
+                }
+            }
+            return;
+        }
+
+        // Alt + R ile PDF modalında en son yapılan seçim en/boyunu tekrar uygula
+        if (isPdfModalOpen && e.altKey && !e.ctrlKey && !e.metaKey && ((e.key || '').toLowerCase() === 'r' || e.code === 'KeyR')) {
+            e.preventDefault();
+            e.stopPropagation();
+            const activeCropper = window.pdfCropper || pdfCropper;
+            if (activeCropper && window.lastPdfCropSize) {
+                const w = window.lastPdfCropSize.width;
+                const h = window.lastPdfCropSize.height;
+                const cur = activeCropper.getData();
+                activeCropper.crop();
+                let x = cur.x;
+                let y = cur.y;
+                if (!(cur && cur.width > 5 && cur.height > 5)) {
+                    const containerEl = document.getElementById('pdfCropperContainer');
+                    const canvas = activeCropper.getCanvasData();
+                    const scale = canvas.naturalWidth ? (canvas.width / canvas.naturalWidth) : 1;
+                    const viewCenterX = containerEl ? ((containerEl.scrollLeft + containerEl.clientWidth / 2 - canvas.left) / scale) : (canvas.naturalWidth / 2);
+                    const viewCenterY = containerEl ? ((containerEl.scrollTop + containerEl.clientHeight / 2 - canvas.top) / scale) : (canvas.naturalHeight / 2);
+                    x = Math.max(0, Math.min(canvas.naturalWidth - w, viewCenterX - w / 2));
+                    y = Math.max(0, Math.min(canvas.naturalHeight - h, viewCenterY - h / 2));
+                }
+                activeCropper.setData({ x: x, y: y, width: w, height: h });
+                if (typeof showNotification === 'function') {
+                    showNotification('Son seçim boyutu tekrar uygulandı (Alt+R).', 'info');
+                }
+            } else if (typeof showNotification === 'function') {
+                showNotification('Henüz hafızaya alınmış bir seçim yok.', 'warning');
+            }
+            return;
+        }
+
+        // Ok tuşları ile PDF modalında scroll yapma
+        if (isPdfModalOpen && !e.altKey && !e.ctrlKey && !e.metaKey && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+            const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+            if (tag !== 'input' && tag !== 'select' && tag !== 'textarea') {
+                const containerEl = document.getElementById('pdfCropperContainer');
+                if (containerEl) {
+                    e.preventDefault();
+                    const step = e.shiftKey ? 140 : 60;
+                    if (e.key === 'ArrowUp') containerEl.scrollBy({ top: -step, behavior: 'auto' });
+                    else if (e.key === 'ArrowDown') containerEl.scrollBy({ top: step, behavior: 'auto' });
+                    else if (e.key === 'ArrowLeft') containerEl.scrollBy({ left: -step, behavior: 'auto' });
+                    else if (e.key === 'ArrowRight') containerEl.scrollBy({ left: step, behavior: 'auto' });
+                }
+                return;
+            }
+        }
+
+
+        // PageUp / PageDown ile PDF sayfaları arasında geçiş
+        if (isPdfModalOpen && !e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'PageUp' || e.key === 'PageDown')) {
+            const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+            if (tag !== 'input' && tag !== 'select' && tag !== 'textarea') {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.key === 'PageUp') {
+                    document.getElementById('pdfPrevPageBtn')?.click();
+                } else {
+                    document.getElementById('pdfNextPageBtn')?.click();
+                }
+                return;
+            }
+        }
+
+
         // Alt + A, Alt + B, Alt + C, Alt + D, Alt + E kısayolları ile doğru cevabı seçme
-        if (isModalOpen && e.altKey && !e.ctrlKey && !e.metaKey) {
+        if ((isModalOpen || (isPdfModalOpen && document.getElementById('pdfDogruCevapContainer')?.style.display !== 'none')) && e.altKey && !e.ctrlKey && !e.metaKey) {
             const keyLower = (e.key || '').toLowerCase();
             const code = e.code || '';
             let secilenHarf = null;
@@ -152,17 +299,87 @@ function initializeApp() {
             if (secilenHarf) {
                 e.preventDefault();
                 e.stopPropagation();
-                const targetRadio = document.getElementById(`dogruSik_${secilenHarf}`);
-                if (targetRadio) {
-                    targetRadio.checked = true;
-                    targetRadio.dispatchEvent(new Event('change', { bubbles: true }));
-                    if (typeof showNotification === 'function') {
-                        showNotification(`Doğru cevap: ${secilenHarf} şıkkı olarak seçildi (Alt+${secilenHarf})`, 'info');
+                
+                if (isPdfModalOpen) {
+                    const targetPdfRadio = document.getElementById(`pdfDogru${secilenHarf}`);
+                    if (targetPdfRadio) {
+                        targetPdfRadio.checked = true;
+                        targetPdfRadio.dispatchEvent(new Event('change', { bubbles: true }));
+                        if (typeof showNotification === 'function') {
+                            showNotification(`PDF Doğru cevap: ${secilenHarf} şıkkı olarak seçildi (Alt+${secilenHarf})`, 'info');
+                        }
+                    }
+                } else if (isModalOpen) {
+                    const targetRadio = document.getElementById(`dogruSik_${secilenHarf}`);
+                    if (targetRadio) {
+                        targetRadio.checked = true;
+                        targetRadio.dispatchEvent(new Event('change', { bubbles: true }));
+                        if (typeof showNotification === 'function') {
+                            showNotification(`Doğru cevap: ${secilenHarf} şıkkı olarak seçildi (Alt+${secilenHarf})`, 'info');
+                        }
                     }
                 }
                 return;
             }
         }
+
+
+        // Alt + 1..5 kısayolları ile zorluk seviyesi seçme
+        if ((isModalOpen || isPdfModalOpen) && e.altKey && !e.ctrlKey && !e.metaKey) {
+            const zorlukMap = {
+                '1': { value: 'cokKolay', label: 'Çok Kolay' },
+                '2': { value: 'kolay', label: 'Kolay' },
+                '3': { value: 'orta', label: 'Orta' },
+                '4': { value: 'zor', label: 'Zor' },
+                '5': { value: 'cokZor', label: 'Çok Zor' }
+            };
+            const keyDigit = (e.key || '').replace(/[^1-5]/g, '');
+            const codeDigit = (e.code || '').replace(/^(Digit|Numpad)/, '');
+            const num = zorlukMap[keyDigit] ? keyDigit : (zorlukMap[codeDigit] ? codeDigit : null);
+
+            if (num) {
+                e.preventDefault();
+                e.stopPropagation();
+                const secilen = zorlukMap[num];
+
+                if (isPdfModalOpen) {
+                    const targetPdfZorluk = document.getElementById(`pdfZorluk_${secilen.value}`);
+                    if (targetPdfZorluk) {
+                        targetPdfZorluk.checked = true;
+                        targetPdfZorluk.dispatchEvent(new Event('change', { bubbles: true }));
+                        if (typeof showNotification === 'function') {
+                            showNotification(`PDF Zorluk: ${secilen.label} (Alt+${num})`, 'info');
+                        }
+                    }
+                } else if (isModalOpen) {
+                    const zorlukSelect = document.getElementById('zorlukSelect');
+                    if (zorlukSelect) {
+                        zorlukSelect.value = secilen.value;
+                        zorlukSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                        if (typeof showNotification === 'function') {
+                            showNotification(`Zorluk: ${secilen.label} (Alt+${num})`, 'info');
+                        }
+                    }
+                }
+                return;
+            }
+        }
+
+        const onizlemeModalEl = document.getElementById('soruOnizlemeModal');
+        const isOnizlemeOpen = onizlemeModalEl && onizlemeModalEl.classList.contains('show');
+        if (isOnizlemeOpen) {
+            if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                onizlemeOncekiSoru();
+                return;
+            }
+            if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                onizlemeSonrakiSoru();
+                return;
+            }
+        }
+
 
         if (isModalOpen) {
             const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
@@ -174,7 +391,7 @@ function initializeApp() {
         }
     });
 
-    console.log('✅ Soru Bankası Uygulaması başlatıldı');
+    console.log('âœ… Soru Bankası Uygulaması başlatıldı');
 }
 
 // ============================================
@@ -185,8 +402,41 @@ function bindEventListeners() {
     // Soru Ekle butonu
     document.getElementById('soruEkleBtn')?.addEventListener('click', soruEkleModalAc);
 
-    // Soru Kaydet butonu
-    document.getElementById('soruKaydetBtn')?.addEventListener('click', soruKaydet);
+    // Soru Kaydet butonları
+    document.getElementById('soruKaydetBtn')?.addEventListener('click', (e) => soruKaydet(e, false));
+    document.getElementById('soruKaydetVeKapatBtn')?.addEventListener('click', (e) => soruKaydet(e, true));
+
+    // Cropper modal kapanınca alttaki soruEkleModal açıksa body scroll kilidini koru
+    const cropperModalEl = document.getElementById('cropperModal');
+    if (cropperModalEl) {
+        cropperModalEl.addEventListener('hidden.bs.modal', () => {
+            const soruModalEl = document.getElementById('soruEkleModal');
+            if (soruModalEl && soruModalEl.classList.contains('show')) {
+                document.body.classList.add('modal-open');
+            }
+        });
+    }
+
+    // Soru Ekle modalı kapatılırken kaydedilmemiş soru varsa uyar
+    const soruEkleModalEl = document.getElementById('soruEkleModal');
+    if (soruEkleModalEl) {
+        soruEkleModalEl.addEventListener('hide.bs.modal', (e) => {
+            if (bypassUnsavedCheck) {
+                bypassUnsavedCheck = false;
+                return;
+            }
+            const soruMetniVal = window.safeGetElementById('soruMetniInput')?.value?.trim() || '';
+            if (duzenlenenSoruIndex === null && (soruResmiBase64 || soruMetniVal)) {
+                e.preventDefault();
+                if (confirm('Eklenmemiş bir soru var. Bankaya kaydedip kapatmak ister misiniz?\n\nTamam: Kaydet ve Kapat\nİptal: Kaydetmeden Kapat')) {
+                    soruKaydet(null, true);
+                } else {
+                    bypassUnsavedCheck = true;
+                    soruEkleModal.hide();
+                }
+            }
+        });
+    }
 
     // Resim seçme butonları
     document.getElementById('soruResmiSecBtn')?.addEventListener('click', () => {
@@ -194,6 +444,78 @@ function bindEventListeners() {
     });
 
     document.getElementById('soruResmiInput')?.addEventListener('change', soruResmiSec);
+    document.getElementById('kameraResmiInput')?.addEventListener('change', soruResmiSec);
+
+    // Kameradan Çek butonu & WebRTC Kamera Modalı
+    let kameraStream = null;
+    const kameraModalEl = document.getElementById('kameraModal');
+    const kameraModal = kameraModalEl ? new bootstrap.Modal(kameraModalEl) : null;
+
+    function stopKameraStream() {
+        if (kameraStream) {
+            kameraStream.getTracks().forEach(t => t.stop());
+            kameraStream = null;
+        }
+        const videoEl = document.getElementById('kameraVideo');
+        if (videoEl) videoEl.srcObject = null;
+    }
+
+    if (kameraModalEl) {
+        kameraModalEl.addEventListener('hidden.bs.modal', stopKameraStream);
+    }
+
+    document.getElementById('kameraResmiSecBtn')?.addEventListener('click', async () => {
+        const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+        if (isMobile || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !kameraModal) {
+            document.getElementById('kameraResmiInput')?.click();
+            return;
+        }
+        try {
+            kameraStream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+                audio: false
+            });
+            const videoEl = document.getElementById('kameraVideo');
+            if (videoEl) videoEl.srcObject = kameraStream;
+            kameraModal.show();
+        } catch (err) {
+            console.warn('WebRTC kamera açılamadı, dosya seçiciye geçiliyor:', err);
+            document.getElementById('kameraResmiInput')?.click();
+        }
+    });
+
+    document.getElementById('kameraDosyaSecFallbackBtn')?.addEventListener('click', () => {
+        if (kameraModal) kameraModal.hide();
+        document.getElementById('kameraResmiInput')?.click();
+    });
+
+    document.getElementById('kameraCekBtn')?.addEventListener('click', () => {
+        const videoEl = document.getElementById('kameraVideo');
+        const canvasEl = document.getElementById('kameraCanvas');
+        if (!videoEl || !canvasEl || !videoEl.videoWidth) return;
+
+        canvasEl.width = videoEl.videoWidth;
+        canvasEl.height = videoEl.videoHeight;
+        const ctx = canvasEl.getContext('2d');
+        ctx.drawImage(videoEl, 0, 0, canvasEl.width, canvasEl.height);
+        const dataUrl = canvasEl.toDataURL('image/jpeg', 0.92);
+
+        if (kameraModal) kameraModal.hide();
+        openImageInCropper(dataUrl);
+    });
+
+    // Cropper düzenleme araçları (Döndürme, Siyah-Beyaz, Sıfırla)
+    document.getElementById('cropperRotateLeftBtn')?.addEventListener('click', () => { if (cropper) cropper.rotate(-90); });
+    document.getElementById('cropperRotateRightBtn')?.addEventListener('click', () => { if (cropper) cropper.rotate(90); });
+    document.getElementById('cropperTiltLeftBtn')?.addEventListener('click', () => { if (cropper) cropper.rotate(-5); });
+    document.getElementById('cropperTiltRightBtn')?.addEventListener('click', () => { if (cropper) cropper.rotate(5); });
+    document.getElementById('cropperBwBtn')?.addEventListener('click', () => {
+        setCropperBwMode(!cropperBwActive);
+    });
+    document.getElementById('cropperResetBtn')?.addEventListener('click', () => {
+        if (cropper) cropper.reset();
+        setCropperBwMode(false);
+    });
 
     // Panodan Yapıştır butonu
     document.getElementById('panodanYapistirBtn')?.addEventListener('click', () => {
@@ -271,55 +593,55 @@ function bindEventListeners() {
 }
 
 // ============================================
-// MATEMATİK & SEMBOL ARAÇ ÇUBUĞU YÖNETİMİ
+// MATEMATİK & SEMBOL ARAÇ ÇUBUÄU YÖNETİMİ
 // ============================================
 
 let sonSeciliInput = null;
 
 const SUPERSCRIPT_MAP = {
-    '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
-    '+': '⁺', '-': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', 'n': 'ⁿ', 'i': 'ⁱ', 'x': 'ˣ', 'y': 'ʸ', 'a': 'ᵃ', 'b': 'ᵇ'
+    '0': 'â°', '1': 'Â¹', '2': 'Â²', '3': 'Â³', '4': 'â´', '5': 'âµ', '6': 'â¶', '7': 'â·', '8': 'â¸', '9': 'â¹',
+    '+': 'âº', '-': 'â»', '=': 'â¼', '(': 'â½', ')': 'â¾', 'n': 'â¿', 'i': 'â±', 'x': 'Ë£', 'y': 'Ê¸', 'a': 'áµƒ', 'b': 'áµ‡'
 };
 
 const SUBSCRIPT_MAP = {
-    '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉',
-    '+': '₊', '-': '₋', '=': '₌', '(': '₍', ')': '₎', 'a': 'ₐ', 'e': 'ₑ', 'o': 'ₒ', 'x': 'ₓ', 'h': 'ₕ', 'k': 'ₖ', 'l': 'ₗ', 'm': 'ₘ', 'n': 'ₙ', 'p': 'ₚ', 's': 'ₛ', 't': 'ₜ'
+    '0': 'â‚€', '1': 'â‚', '2': 'â‚‚', '3': 'â‚ƒ', '4': 'â‚„', '5': 'â‚…', '6': 'â‚†', '7': 'â‚‡', '8': 'â‚ˆ', '9': 'â‚‰',
+    '+': 'â‚Š', '-': 'â‚‹', '=': 'â‚Œ', '(': 'â‚', ')': 'â‚', 'a': 'â‚', 'e': 'â‚‘', 'o': 'â‚’', 'x': 'â‚“', 'h': 'â‚•', 'k': 'â‚–', 'l': 'â‚—', 'm': 'â‚˜', 'n': 'â‚™', 'p': 'â‚š', 's': 'â‚›', 't': 'â‚œ'
 };
 
 const AUTO_REPLACE_RULES = [
-    { from: /\^0/g, to: '⁰' },
-    { from: /\^1/g, to: '¹' },
-    { from: /\^2/g, to: '²' },
-    { from: /\^3/g, to: '³' },
-    { from: /\^4/g, to: '⁴' },
-    { from: /\^5/g, to: '⁵' },
-    { from: /\^6/g, to: '⁶' },
-    { from: /\^7/g, to: '⁷' },
-    { from: /\^8/g, to: '⁸' },
-    { from: /\^9/g, to: '⁹' },
-    { from: /\^\+/g, to: '⁺' },
-    { from: /\^\-/g, to: '⁻' },
-    { from: /\^n/g, to: 'ⁿ' },
-    { from: /\^x/g, to: 'ˣ' },
-    { from: /\^y/g, to: 'ʸ' },
-    { from: /_0/g, to: '₀' },
-    { from: /_1/g, to: '₁' },
-    { from: /_2/g, to: '₂' },
-    { from: /_3/g, to: '₃' },
-    { from: /_4/g, to: '₄' },
-    { from: /_5/g, to: '₅' },
-    { from: /_6/g, to: '₆' },
-    { from: /_7/g, to: '₇' },
-    { from: /_8/g, to: '₈' },
-    { from: /_9/g, to: '₉' },
-    { from: /_\+/g, to: '₊' },
-    { from: /_\-/g, to: '₋' },
-    { from: /\+\-/g, to: '±' },
-    { from: /<=/g, to: '≤' },
-    { from: />=/g, to: '≥' },
-    { from: /!=/g, to: '≠' },
-    { from: /->/g, to: '→' },
-    { from: /=>/g, to: '⇒' }
+    { from: /\^0/g, to: 'â°' },
+    { from: /\^1/g, to: 'Â¹' },
+    { from: /\^2/g, to: 'Â²' },
+    { from: /\^3/g, to: 'Â³' },
+    { from: /\^4/g, to: 'â´' },
+    { from: /\^5/g, to: 'âµ' },
+    { from: /\^6/g, to: 'â¶' },
+    { from: /\^7/g, to: 'â·' },
+    { from: /\^8/g, to: 'â¸' },
+    { from: /\^9/g, to: 'â¹' },
+    { from: /\^\+/g, to: 'âº' },
+    { from: /\^\-/g, to: 'â»' },
+    { from: /\^n/g, to: 'â¿' },
+    { from: /\^x/g, to: 'Ë£' },
+    { from: /\^y/g, to: 'Ê¸' },
+    { from: /_0/g, to: 'â‚€' },
+    { from: /_1/g, to: 'â‚' },
+    { from: /_2/g, to: 'â‚‚' },
+    { from: /_3/g, to: 'â‚ƒ' },
+    { from: /_4/g, to: 'â‚„' },
+    { from: /_5/g, to: 'â‚…' },
+    { from: /_6/g, to: 'â‚†' },
+    { from: /_7/g, to: 'â‚‡' },
+    { from: /_8/g, to: 'â‚ˆ' },
+    { from: /_9/g, to: 'â‚‰' },
+    { from: /_\+/g, to: 'â‚Š' },
+    { from: /_\-/g, to: 'â‚‹' },
+    { from: /\+\-/g, to: 'Â±' },
+    { from: /<=/g, to: 'â‰¤' },
+    { from: />=/g, to: 'â‰¥' },
+    { from: /!=/g, to: 'â‰ ' },
+    { from: /->/g, to: 'â†’' },
+    { from: /=>/g, to: 'â‡’' }
 ];
 
 function initializeMathToolbar() {
@@ -357,11 +679,11 @@ function sembolEkle(sembol) {
 }
 
 function secileniUstIndisYap() {
-    metinDonustur(c => SUPERSCRIPT_MAP[c] || c, '²');
+    metinDonustur(c => SUPERSCRIPT_MAP[c] || c, 'Â²');
 }
 
 function secileniAltIndisYap() {
-    metinDonustur(c => SUBSCRIPT_MAP[c] || c, '₁');
+    metinDonustur(c => SUBSCRIPT_MAP[c] || c, 'â‚');
 }
 
 function metinDonustur(mapFn, defaultChar) {
@@ -470,7 +792,8 @@ function soruFormTemizle() {
  * Soru kaydeder (yeni ekler veya mevcut olanı günceller)
  */
 let isSavingSoru = false;
-function soruKaydet(e) {
+let bypassUnsavedCheck = false;
+async function soruKaydet(e, closeAfterSave = false) {
     if (e && e.preventDefault) e.preventDefault();
     if (isSavingSoru) return;
     isSavingSoru = true;
@@ -532,16 +855,21 @@ function soruKaydet(e) {
             showNotification('Soru başarıyla eklendi!', 'success');
         }
 
-        // Listeyi güncelle
+        // Listeyi güncelle ve IndexedDB'ye yazılmasını bekle
         guncelleSoruListesi();
-        saveToLocalStorage();
+        await saveToWorkspace();
 
         // Kullanıcı istekleri doğrultusunda form alanlarını temizle:
         // 1. Resim kutusu temizlenmeli
         // 2. Soru metni ve şıklar temizlenmeli
-        // 3. Checkbox'ların (soruMetniAyriMi, sikkarAyriMi) durumu DEĞİŞMEMELİ
-        // 4. Dropdownlist'lerde (dersSelect, konuSelect, kazanimSelect) seçili olan öğeler DEĞİŞMEMELİ
+        // 3. Checkbox'ların (soruMetniAyriMi, sikkarAyriMi) durumu DEÄİÅMEMELİ
+        // 4. Dropdownlist'lerde (dersSelect, konuSelect, kazanimSelect) seçili olan öğeler DEÄİÅMEMELİ
         soruGirisAlanlariniTemizle();
+
+        if (closeAfterSave && soruEkleModal) {
+            bypassUnsavedCheck = true;
+            soruEkleModal.hide();
+        }
     } finally {
         setTimeout(() => {
             isSavingSoru = false;
@@ -569,7 +897,7 @@ function soruGirisAlanlariniTemizle() {
         soruMetniInput.value = '';
     }
 
-    // 3. Şıkları temizle
+    // 3. Åıkları temizle
     ['A', 'B', 'C', 'D', 'E'].forEach(harf => {
         const sikInput = window.safeGetElementById(harf);
         if (sikInput) {
@@ -604,7 +932,7 @@ function soruGirisAlanlariniTemizle() {
     if (tarihBox) { tarihBox.innerHTML = ''; tarihBox.style.display = 'none'; }
 
     // NOT: dersSelect, konuSelect, kazanimSelect (dropdownlist'ler) ve 
-    // soruMetniAyriMi, sikkarAyriMi (checkbox switch'ler) durumu kasıtlı olarak DEĞİŞTİRİLMEZ.
+    // soruMetniAyriMi, sikkarAyriMi (checkbox switch'ler) durumu kasıtlı olarak DEÄİÅTİRİLMEZ.
 }
 
 window.soruKaydet = soruKaydet;
@@ -793,8 +1121,52 @@ function soruSil(index) {
 }
 
 // ============================================
-// RESİM İŞLEMLERİ (CROPPER)
+// RESİM İÅLEMLERİ (CROPPER)
 // ============================================
+
+let cropperBwActive = false;
+
+function setCropperBwMode(active) {
+    cropperBwActive = !!active;
+    const wrapper = document.getElementById('cropperImageWrapper');
+    const btn = document.getElementById('cropperBwBtn');
+    if (wrapper) wrapper.classList.toggle('cropper-bw-active', cropperBwActive);
+    if (btn) {
+        btn.classList.toggle('btn-dark', cropperBwActive);
+        btn.classList.toggle('btn-outline-dark', !cropperBwActive);
+        btn.classList.toggle('active', cropperBwActive);
+    }
+}
+
+function openImageInCropper(dataUrl) {
+    const cropperImg = document.getElementById('cropperImage');
+    if (!cropperImg) return;
+    setCropperBwMode(false);
+    cropperImg.src = dataUrl;
+    cropperModal.show();
+
+    setTimeout(() => {
+        if (cropper) {
+            cropper.destroy();
+        }
+        cropper = new Cropper(cropperImg, {
+            aspectRatio: NaN,
+            viewMode: 1,
+            autoCropArea: 1,
+            movable: true,
+            zoomable: true,
+            scalable: true,
+            rotatable: true,
+            responsive: true,
+            guides: true,
+            center: true,
+            highlight: true,
+            background: true,
+            cropBoxResizable: true,
+            cropBoxMovable: true
+        });
+    }, 300);
+}
 
 /**
  * Resim dosyası seçildiğinde cropper modalını açar
@@ -803,45 +1175,19 @@ function soruResmiSec(e) {
     const file = e.target.files[0];
     if (!file) return;
 
-    // Dosya boyutu kontrolü (max 5MB)
-    if (file.size > 5 * 1024 * 1024) {
-        showNotification('Resim boyutu en fazla 5MB olabilir!', 'error');
+    // Dosya boyutu kontrolü (max 15MB - mobil kamera fotoğrafları için)
+    if (file.size > 15 * 1024 * 1024) {
+        showNotification('Resim boyutu en fazla 15MB olabilir!', 'error');
         return;
     }
 
     const reader = new FileReader();
     reader.onload = function (evt) {
-        const cropperImg = document.getElementById('cropperImage');
-        cropperImg.src = evt.target.result;
-
-        cropperModal.show();
-
-        // Modal açıldıktan sonra cropper'ı başlat
-        setTimeout(() => {
-            if (cropper) {
-                cropper.destroy();
-            }
-
-            cropper = new Cropper(cropperImg, {
-                aspectRatio: NaN, // Serbest oran
-                viewMode: 1,
-                autoCropArea: 1,
-                movable: true,
-                zoomable: true,
-                scalable: true,
-                rotatable: true,
-                responsive: true,
-                guides: true,
-                center: true,
-                highlight: true,
-                background: true,
-                cropBoxResizable: true,
-                cropBoxMovable: true
-            });
-        }, 300);
+        openImageInCropper(evt.target.result);
     };
 
     reader.readAsDataURL(file);
+    e.target.value = '';
 }
 
 /**
@@ -851,13 +1197,26 @@ function cropperOnayla() {
     if (!cropper) return;
 
     const canvas = cropper.getCroppedCanvas({
-        maxWidth: 800,
-        maxHeight: 800,
+        maxWidth: 1200,
+        maxHeight: 1200,
+        fillColor: '#ffffff',
         imageSmoothingEnabled: true,
         imageSmoothingQuality: 'high'
     });
 
-    soruResmiBase64 = canvas.toDataURL('image/jpeg', 0.85);
+    if (cropperBwActive) {
+        const ctx = canvas.getContext('2d');
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i += 4) {
+            const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+            const contrasted = Math.min(255, Math.max(0, (lum - 128) * 1.45 + 138));
+            d[i] = d[i + 1] = d[i + 2] = contrasted;
+        }
+        ctx.putImageData(imgData, 0, 0);
+    }
+
+    soruResmiBase64 = canvas.toDataURL('image/jpeg', 0.88);
 
     // Önizleme göster
     gosterSoruResmiOnizleme(soruResmiBase64);
@@ -873,6 +1232,68 @@ function cropperOnayla() {
 /**
  * Soru resmi için önizleme kartı ve iptal/kaldır minik çarpı butonunu gösterir
  */
+function estimateBase64Bytes(dataUrl) {
+    if (!dataUrl || typeof dataUrl !== 'string') return 0;
+    const idx = dataUrl.indexOf(';base64,');
+    if (idx < 0) return 0;
+    const b64 = dataUrl.slice(idx + 8);
+    return Math.round((b64.length * 3) / 4);
+}
+
+function formatResimBoyutu(bytes) {
+    if (!bytes || bytes <= 0) return '0 KB';
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function guncelleResimBoyutBari(base64Data) {
+    const bar = document.getElementById('soruResimBoyutBar');
+    const textEl = document.getElementById('soruResimBoyutMetni');
+    if (!bar || !textEl) return;
+
+    if (!base64Data) {
+        bar.classList.add('d-none');
+        bar.classList.remove('d-flex', 'alert-warning', 'alert-light');
+        return;
+    }
+
+    const bytes = estimateBase64Bytes(base64Data);
+    const largeLimit = 500 * 1024;
+    const isLarge = bytes > largeLimit;
+
+    bar.classList.remove('d-none', 'alert-warning', 'alert-light');
+    bar.classList.add('d-flex', isLarge ? 'alert-warning' : 'alert-light');
+    textEl.innerHTML = isLarge
+        ? `<i class="bi bi-exclamation-triangle-fill text-warning me-1"></i>Görsel boyutu yüksek (${formatResimBoyutu(bytes)}) — çözünürlüğü düşürebilirsiniz`
+        : `<i class="bi bi-info-circle me-1"></i>Görsel boyutu: ${formatResimBoyutu(bytes)}`;
+
+    if (isLarge) {
+        showNotification(`Görsel boyutu yüksek (${formatResimBoyutu(bytes)}). İsterseniz önizleme altından çözünürlüğü düşürebilirsiniz.`, 'warning');
+    }
+}
+
+window.soruResmiCozunurlukDusur = function (maxWidth = 900, quality = 0.72) {
+    if (!soruResmiBase64) return;
+    const img = new Image();
+    img.onload = function () {
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        const compressed = canvas.toDataURL('image/jpeg', quality);
+        gosterSoruResmiOnizleme(compressed);
+        showNotification(`Çözünürlük düşürüldü (${formatResimBoyutu(estimateBase64Bytes(compressed))}).`, 'success');
+    };
+    img.src = soruResmiBase64;
+};
+
 function gosterSoruResmiOnizleme(base64Data) {
     soruResmiBase64 = base64Data;
     const previewEl = window.safeGetElementById('soruResmiPreview');
@@ -890,6 +1311,7 @@ function gosterSoruResmiOnizleme(base64Data) {
             </div>
         `;
         if (zoomCtrl) zoomCtrl.style.setProperty('display', 'flex', 'important');
+        guncelleResimBoyutBari(base64Data);
     } else if (previewEl) {
         previewEl.innerHTML = `
             <span class="text-muted text-center p-4">
@@ -898,6 +1320,7 @@ function gosterSoruResmiOnizleme(base64Data) {
             </span>
         `;
         if (zoomCtrl) zoomCtrl.style.setProperty('display', 'none', 'important');
+        guncelleResimBoyutBari(null);
     }
 }
 
@@ -920,6 +1343,7 @@ function soruResmiKaldir(silent = false) {
     if (input) input.value = '';
     const zoomCtrl = document.getElementById('zoomKontrolleriModal');
     if (zoomCtrl) zoomCtrl.style.setProperty('display', 'none', 'important');
+    guncelleResimBoyutBari(null);
     if (!silent && hadImage) {
         showNotification('Soru resmi kaldırıldı.', 'info');
     }
@@ -1024,6 +1448,67 @@ document.addEventListener('paste', function(e) {
 });
 
 // ============================================
+// GÖRÜNÜM VE SÜTUN DÜZENİ YÖNETİMİ
+// ============================================
+let currentCardLayoutClass = localStorage.getItem('mgtest_card_layout_class') || 'col-12 col-xl-6 mb-3';
+let currentCardLayoutCol = parseInt(localStorage.getItem('mgtest_card_layout_col') || '6', 10);
+
+function setCardLayout(layoutClass, colNumber) {
+    currentCardLayoutClass = layoutClass;
+    currentCardLayoutCol = colNumber;
+
+    try {
+        localStorage.setItem('mgtest_card_layout_class', layoutClass);
+        localStorage.setItem('mgtest_card_layout_col', colNumber);
+    } catch (e) { }
+
+    // Buton aktiflik durumlarını güncelle
+    [12, 6, 4, 3].forEach(col => {
+        const btn = document.getElementById(`gridBtn_${col}`);
+        if (btn) {
+            if (col === colNumber) {
+                btn.classList.add('active');
+            } else {
+                btn.classList.remove('active');
+            }
+        }
+    });
+
+    // Ekrandaki mevcut kartların kolon sınıflarını güncelle
+    const cardCols = document.querySelectorAll('#sortable-sorular > div');
+    cardCols.forEach(colDiv => {
+        colDiv.className = `${layoutClass} soru-card-col`;
+    });
+}
+window.setCardLayout = setCardLayout;
+
+function applyInitialCardLayout() {
+    [12, 6, 4, 3].forEach(col => {
+        const btn = document.getElementById(`gridBtn_${col}`);
+        if (btn) {
+            if (col === currentCardLayoutCol) {
+                btn.classList.add('active');
+            } else {
+                btn.classList.remove('active');
+            }
+        }
+    });
+}
+window.applyInitialCardLayout = applyInitialCardLayout;
+
+function toggleAllCards(isCollapsed) {
+    const bodies = document.querySelectorAll('.question-body');
+    bodies.forEach(body => {
+        if (isCollapsed) {
+            body.classList.add('d-none');
+        } else {
+            body.classList.remove('d-none');
+        }
+    });
+}
+window.toggleAllCards = toggleAllCards;
+
+// ============================================
 // SORU LİSTESİ RENDER FONKSİYONU
 // ============================================
 
@@ -1050,9 +1535,30 @@ function guncelleSoruListesi() {
 
     if (topluBar) topluBar.classList.remove('d-none');
 
+    // Kaynak filtre dropdown'ını mevcut sorulara göre güncelle
+    const kaynakSelect = document.getElementById('soruFiltreKaynak');
+    const oncekiKaynak = kaynakSelect ? kaynakSelect.value : '';
+    if (kaynakSelect) {
+        const kaynaklar = [...new Set(
+            sorular
+                .map(s => (s.kaynak || '').trim())
+                .filter(k => k.length > 0)
+        )].sort((a, b) => a.localeCompare(b, 'tr'));
+
+        kaynakSelect.innerHTML = '<option value="">📚 Tüm Kaynaklar</option>';
+        kaynaklar.forEach(k => {
+            const opt = document.createElement('option');
+            opt.value = k;
+            opt.textContent = k;
+            if (k === oncekiKaynak) opt.selected = true;
+            kaynakSelect.appendChild(opt);
+        });
+    }
+
     // Filtreleme kriterlerini al
     const filtreArama = (document.getElementById('soruFiltreArama')?.value || '').trim().toLowerCase();
     const filtreZorluk = document.getElementById('soruFiltreZorluk')?.value || '';
+    const filtreKaynak = document.getElementById('soruFiltreKaynak')?.value || '';
 
     const zorlukMap = {
         'cokKolay': { label: 'Çok Kolay', badge: 'bg-success-subtle text-success border border-success-subtle', icon: 'bi-star' },
@@ -1078,6 +1584,11 @@ function guncelleSoruListesi() {
             return;
         }
 
+        // Kaynak Filtresi Kontrolü
+        if (filtreKaynak && (soru.kaynak || '').trim() !== filtreKaynak) {
+            return;
+        }
+
         // Metin / Etiket / Kaynak Arama Kontrolü
         if (filtreArama) {
             const aramaHedefleri = [
@@ -1096,6 +1607,7 @@ function guncelleSoruListesi() {
             }
         }
 
+
         gorunenSoruSayisi++;
 
         // Etiket Rozetleri
@@ -1108,31 +1620,31 @@ function guncelleSoruListesi() {
         }
 
         html += `
-        <div class="col-12 col-xl-6 mb-2" data-index="${i}" data-id="${soru.id}">
-            <div class="card question-card shadow-sm h-100 border-start border-primary border-4">
+        <div class="${currentCardLayoutClass || 'col-12 col-xl-6 mb-3'} soru-card-col" data-index="${i}" data-id="${soru.id}">
+            <div class="card question-card shadow-sm h-100 border-start border-primary border-4" onclick="soruOnizle(${i}, event)" title="Tam ekran incelemek için tıklayın">
                 <div class="card-body p-3">
                     <!-- HEADER: Soru No, Cevap, Zorluk ve Butonlar -->
                     <div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
                         <div class="d-flex align-items-center gap-1 flex-wrap">
-                            <span class="drag-handle btn btn-sm btn-outline-secondary py-0 px-1" style="cursor:move" title="Sıralamak için sürükleyin">
+                            <span class="drag-handle btn btn-sm btn-outline-secondary py-0 px-1" style="cursor:move" title="Sıralamak için sürükleyin" onclick="event.stopPropagation()">
                                 <i class="bi bi-grip-vertical fs-5"></i>
                             </span>
-                            <input type="checkbox" class="form-check-input soru-sec m-0" data-index="${i}" id="chk_${i}">
-                            <label class="form-check-label fw-bold text-primary mb-0 ms-1" for="chk_${i}">Soru #${i + 1}</label>
+                            <input type="checkbox" class="form-check-input soru-sec m-0" data-index="${i}" id="chk_${i}" onclick="event.stopPropagation()" onchange="window.guncelleSecimSayaci()">
+                            <label class="form-check-label fw-bold text-primary mb-0 ms-1" for="chk_${i}" onclick="event.stopPropagation()">Soru #${i + 1}</label>
                             <span class="badge bg-success ms-1">Cevap: ${soru.dogruSik || 'A'}</span>
                             <span class="badge ${zInfo.badge} ms-1" title="Zorluk Seviyesi"><i class="bi ${zInfo.icon} me-1"></i>${zInfo.label}</span>
-                            ${soru.cozumLinki ? `<a href="${soru.cozumLinki}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-danger py-0 px-2 ms-1 text-decoration-none" title="Çözümü Yeni Sekmede Aç"><i class="bi bi-play-circle me-1"></i>Çözüm</a>` : ''}
+                            ${soru.cozumLinki ? `<a href="${soru.cozumLinki}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-danger py-0 px-2 ms-1 text-decoration-none" title="Çözümü Yeni Sekmede Aç" onclick="event.stopPropagation()"><i class="bi bi-play-circle me-1"></i>Çözüm</a>` : ''}
                             <span class="ms-1 small text-muted" title="${soru.sikkarAyriMi ? 'Şıklar ayrı metin' : 'Şıklar resim içinde'}">
                                 ${soru.sikkarAyriMi ? '<i class="bi bi-list-check"></i>' : '<i class="bi bi-image"></i>'}
                             </span>
                         </div>
                         <div class="btn-group btn-group-sm">
-                            <button class="btn btn-outline-warning" onclick="duzenleSoru(${i})" title="Düzenle"><i class="bi bi-pencil"></i></button>
-                            <button class="btn btn-outline-danger" onclick="soruSil(${i})" title="Sil"><i class="bi bi-trash"></i></button>
+                            <button class="btn btn-outline-warning" onclick="event.stopPropagation(); duzenleSoru(${i})" title="Düzenle"><i class="bi bi-pencil"></i></button>
+                            <button class="btn btn-outline-danger" onclick="event.stopPropagation(); soruSil(${i})" title="Sil"><i class="bi bi-trash"></i></button>
                         </div>
                     </div>
 
-                    <!-- İÇERİK: Resim (Üstte), Metin, Şıklar ve Bilgiler -->
+                    <!-- İÇERİK: Resim (Üstte), Metin, Åıklar ve Bilgiler -->
                     <div class="question-body">
                         <!-- RESİM -->
                         ${soru.soruResmi ? `
@@ -1155,7 +1667,7 @@ function guncelleSoruListesi() {
                         </div>
                         ` : ''}
 
-                        <!-- ŞIKLAR (Varsa) -->
+                        <!-- ÅIKLAR (Varsa) -->
                         ${soru.sikkarAyriMi ? `
                         <div class="siklar-container py-2 px-1 mb-2" style="font-size:0.9rem">
                             <ul class="list-unstyled mb-0">
@@ -1184,7 +1696,7 @@ function guncelleSoruListesi() {
                             ${ders ? '<span class="badge bg-info-subtle text-info border border-info-subtle">' + ders + '</span>' : ''}
                             ${konu ? '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">' + konu + '</span>' : ''}
                             ${kazanim ? '<span class="badge bg-light text-dark border">' + kazanim + '</span>' : ''}
-                            ${soru.kaynak ? '<span class="badge bg-light text-dark border" title="Kaynak"><i class="bi bi-journal-bookmark text-primary me-1"></i>' + soru.kaynak + '</span>' : ''}
+                            ${soru.kaynak ? `<span class="badge bg-warning-subtle text-dark border border-warning-subtle" style="cursor:pointer;" onclick="event.stopPropagation(); window.kaynagaGoreFiltrele('${soru.kaynak.replace(/'/g, "\\'")}')" title="Bu kaynağa göre filtrele"><i class="bi bi-journal-bookmark text-warning-emphasis me-1"></i>Kaynak: ${soru.kaynak}</span>` : ''}
                             ${etiketlerHtml}
                             <span class="text-muted ms-auto small" style="font-size:0.75rem;" title="Oluşturulma / Güncelleme Tarihi">
                                 <i class="bi bi-clock me-1"></i>${soru.tarihDuzenleme ? 'Güncellendi: ' + new Date(soru.tarihDuzenleme).toLocaleDateString('tr-TR') : (soru.tarihOlusturma || soru.olusturmaTarihi ? new Date(soru.tarihOlusturma || soru.olusturmaTarihi).toLocaleDateString('tr-TR') : '')}
@@ -1210,11 +1722,12 @@ function guncelleSoruListesi() {
 
     container.innerHTML = html;
     initializeSortable();
+    guncelleSecimSayaci();
 
     // Filtre sonuç sayacını güncelle
     const filtreSonuc = document.getElementById('filtreSonucBilgisi');
     if (filtreSonuc) {
-        if (filtreArama || filtreZorluk) {
+        if (filtreArama || filtreZorluk || filtreKaynak) {
             filtreSonuc.innerText = `${gorunenSoruSayisi} / ${sorular.length} Soru`;
             filtreSonuc.className = 'badge bg-primary text-white small py-2 px-2';
         } else {
@@ -1223,6 +1736,286 @@ function guncelleSoruListesi() {
         }
     }
 }
+
+// ============================================
+// TAM EKRAN SORU ÖNİZLEME YÖNETİMİ
+// ============================================
+
+function getGecerliOnizlemeIndexleri() {
+    const filtreArama = (document.getElementById('soruFiltreArama')?.value || '').trim().toLowerCase();
+    const filtreZorluk = document.getElementById('soruFiltreZorluk')?.value || '';
+    const filtreKaynak = document.getElementById('soruFiltreKaynak')?.value || '';
+    
+    const gecerliIndexler = [];
+    sorular.forEach((soru, i) => {
+        if (filtreZorluk && (soru.zorlukSeviye || 'orta') !== filtreZorluk) return;
+        if (filtreKaynak && (soru.kaynak || '').trim() !== filtreKaynak) return;
+        if (filtreArama) {
+            const ders = (soru.dersAdi || soru.ders || '');
+            const konu = (soru.konuAdi || soru.konu || '');
+            const kazanim = (soru.kazanimAdi || soru.kazanim || '');
+            const aramaHedefleri = [soru.soruMetni || '', soru.etiket || '', soru.kaynak || '', soru.aciklama || '', ders, konu, kazanim, soru.dogruSik || ''].join(' ').toLowerCase();
+            if (!aramaHedefleri.includes(filtreArama)) return;
+        }
+        gecerliIndexler.push(i);
+    });
+    return gecerliIndexler.length > 0 ? gecerliIndexler : sorular.map((_, i) => i);
+}
+
+function soruOnizle(index, event) {
+    if (event) {
+        if (event.target.closest('button, input, a, .drag-handle, .btn-group, .btn')) {
+            return;
+        }
+    }
+    acSoruOnizlemeModal(index);
+}
+window.soruOnizle = soruOnizle;
+
+function acSoruOnizlemeModal(index) {
+    if (index < 0 || index >= sorular.length) return;
+    aktifOnizlemeIndex = index;
+    const soru = sorular[index];
+    if (!soru) return;
+
+    const gecerliIndexler = getGecerliOnizlemeIndexleri();
+    const pos = gecerliIndexler.indexOf(index);
+
+    // Zorluk Haritası
+    const zorlukHaritasi = {
+        'cokKolay': { label: 'Çok Kolay', badge: 'bg-success text-white', icon: 'bi-star' },
+        'kolay': { label: 'Kolay', badge: 'bg-info text-white', icon: 'bi-star-fill' },
+        'orta': { label: 'Orta', badge: 'bg-primary text-white', icon: 'bi-star-half' },
+        'zor': { label: 'Zor', badge: 'bg-warning text-dark', icon: 'bi-stars' },
+        'cokZor': { label: 'Çok Zor', badge: 'bg-danger text-white', icon: 'bi-fire' }
+    };
+    const zorlukKey = soru.zorlukSeviye || 'orta';
+    const zInfo = zorlukHaritasi[zorlukKey] || zorlukHaritasi['orta'];
+
+    // Header ve Sayaçlar
+    const soruNoEl = document.getElementById('onizlemeSoruNo');
+    if (soruNoEl) soruNoEl.textContent = `Soru #${index + 1}`;
+
+    const cevapEl = document.getElementById('onizlemeCevap');
+    if (cevapEl) cevapEl.textContent = `Cevap: ${soru.dogruSik || 'A'}`;
+
+    const zorlukEl = document.getElementById('onizlemeZorluk');
+    if (zorlukEl) {
+        zorlukEl.className = `badge px-3 py-2 ${zInfo.badge}`;
+        zorlukEl.innerHTML = `<i class="bi ${zInfo.icon} me-1"></i>${zInfo.label}`;
+    }
+
+    const toplamSoruEl = document.getElementById('onizlemeToplamSoru');
+    if (toplamSoruEl) {
+        toplamSoruEl.textContent = `(${pos >= 0 ? pos + 1 : index + 1} / ${gecerliIndexler.length} Soru)`;
+    }
+
+    // Seçici / Dropdown
+    const secici = document.getElementById('onizlemeSoruSecici');
+    if (secici) {
+        secici.innerHTML = '';
+        gecerliIndexler.forEach((gIdx, rank) => {
+            const opt = document.createElement('option');
+            opt.value = gIdx;
+            opt.textContent = `${rank + 1}. Soru (#${gIdx + 1})`;
+            if (gIdx === index) opt.selected = true;
+            secici.appendChild(opt);
+        });
+    }
+
+    // Buton durumları
+    const hasPrev = pos > 0;
+    const hasNext = pos >= 0 && pos < gecerliIndexler.length - 1;
+
+    const prevBtn = document.getElementById('onizlemePrevBtn');
+    const nextBtn = document.getElementById('onizlemeNextBtn');
+    const prevFloatBtn = document.getElementById('onizlemePrevFloatBtn');
+    const nextFloatBtn = document.getElementById('onizlemeNextFloatBtn');
+
+    if (prevBtn) prevBtn.disabled = !hasPrev;
+    if (nextBtn) nextBtn.disabled = !hasNext;
+    if (prevFloatBtn) prevFloatBtn.style.display = hasPrev ? 'flex' : 'none';
+    if (nextFloatBtn) nextFloatBtn.style.display = hasNext ? 'flex' : 'none';
+
+    // Metadata
+    const ders = (soru.dersAdi && soru.dersAdi !== 'undefined') ? soru.dersAdi : (soru.ders && soru.ders !== 'undefined' ? soru.ders : '');
+    const konu = (soru.konuAdi && soru.konuAdi !== 'undefined') ? soru.konuAdi : (soru.konu && soru.konu !== 'undefined' ? soru.konu : '');
+    const kazanim = (soru.kazanimAdi && soru.kazanimAdi !== 'undefined') ? soru.kazanimAdi : (soru.kazanim && soru.kazanim !== 'undefined' ? soru.kazanim : '');
+
+    const dersEl = document.getElementById('onizlemeDers');
+    if (dersEl) {
+        if (ders) {
+            dersEl.innerHTML = `<i class="bi bi-book me-1"></i>${ders}`;
+            dersEl.classList.remove('d-none');
+        } else {
+            dersEl.classList.add('d-none');
+        }
+    }
+
+    const konuEl = document.getElementById('onizlemeKonu');
+    if (konuEl) {
+        if (konu) {
+            konuEl.innerHTML = `<i class="bi bi-bookmark me-1"></i>${konu}`;
+            konuEl.classList.remove('d-none');
+        } else {
+            konuEl.classList.add('d-none');
+        }
+    }
+
+    const kazanimEl = document.getElementById('onizlemeKazanim');
+    if (kazanimEl) {
+        if (kazanim) {
+            kazanimEl.innerHTML = `<i class="bi bi-trophy me-1 text-warning"></i>${kazanim}`;
+            kazanimEl.classList.remove('d-none');
+        } else {
+            kazanimEl.classList.add('d-none');
+        }
+    }
+
+    const kaynakEl = document.getElementById('onizlemeKaynak');
+    if (kaynakEl) {
+        if (soru.kaynak) {
+            kaynakEl.innerHTML = `<i class="bi bi-journal-bookmark me-1 text-primary"></i>${soru.kaynak}`;
+            kaynakEl.classList.remove('d-none');
+        } else {
+            kaynakEl.classList.add('d-none');
+        }
+    }
+
+    // Etiketler
+    const etiketContainer = document.getElementById('onizlemeEtiketler');
+    if (etiketContainer) {
+        etiketContainer.innerHTML = '';
+        if (soru.etiket) {
+            const tagList = soru.etiket.split(/[,;]/).map(t => t.trim()).filter(t => t.length > 0);
+            tagList.forEach(t => {
+                const badge = document.createElement('span');
+                badge.className = 'badge rounded-pill bg-light text-primary border px-2 py-1';
+                badge.innerHTML = `<i class="bi bi-hash"></i>${t}`;
+                etiketContainer.appendChild(badge);
+            });
+        }
+    }
+
+    // Çözüm linki
+    const cozumContainer = document.getElementById('onizlemeCozumLinki');
+    if (cozumContainer) {
+        if (soru.cozumLinki) {
+            cozumContainer.innerHTML = `<a href="${soru.cozumLinki}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-danger py-1 px-3"><i class="bi bi-play-circle-fill me-1"></i>Video Çözüm</a>`;
+            cozumContainer.classList.remove('d-none');
+        } else {
+            cozumContainer.innerHTML = '';
+            cozumContainer.classList.add('d-none');
+        }
+    }
+
+    // Resim
+    const resimContainer = document.getElementById('onizlemeResimContainer');
+    const resimEl = document.getElementById('onizlemeResim');
+    const resimLink = document.getElementById('onizlemeResimYeniSekme');
+    if (soru.soruResmi) {
+        if (resimEl) resimEl.src = soru.soruResmi;
+        if (resimLink) resimLink.href = soru.soruResmi;
+        if (resimContainer) resimContainer.classList.remove('d-none');
+    } else {
+        if (resimEl) resimEl.src = '';
+        if (resimContainer) resimContainer.classList.add('d-none');
+    }
+
+    // Metin
+    const metinContainer = document.getElementById('onizlemeMetinContainer');
+    const metinEl = document.getElementById('onizlemeSoruMetni');
+    if (soru.soruMetni && soru.soruMetni.trim()) {
+        if (metinEl) metinEl.textContent = soru.soruMetni;
+        if (metinContainer) metinContainer.classList.remove('d-none');
+    } else {
+        if (metinContainer) metinContainer.classList.add('d-none');
+    }
+
+    // Şıklar
+    const siklarContainer = document.getElementById('onizlemeSiklarContainer');
+    const siklarListesi = document.getElementById('onizlemeSiklarListesi');
+    if (siklarListesi) {
+        siklarListesi.innerHTML = '';
+        const harfler = ['A', 'B', 'C', 'D', 'E'];
+        const varOlanSiklar = harfler.filter(h => soru.siklar && soru.siklar[h] && soru.siklar[h].trim());
+
+        if (varOlanSiklar.length > 0) {
+            varOlanSiklar.forEach(h => {
+                const isCorrect = (soru.dogruSik === h);
+                const col = document.createElement('div');
+                col.className = 'col-12';
+                col.innerHTML = `
+                    <div class="card p-3 border rounded-3 onizleme-sik-item ${isCorrect ? 'dogru-sik border-success shadow-sm' : 'bg-light'}">
+                        <div class="d-flex align-items-center">
+                            <span class="badge ${isCorrect ? 'bg-success' : 'bg-dark'} fs-6 me-3" style="min-width: 34px;">${h}</span>
+                            <span class="flex-grow-1 ${isCorrect ? 'fw-bold text-success fs-5' : 'text-dark fs-6'}">${soru.siklar[h]}</span>
+                            ${isCorrect ? '<span class="badge bg-success ms-2 px-3 py-2"><i class="bi bi-check-circle-fill me-1"></i>Doğru Seçenek</span>' : ''}
+                        </div>
+                    </div>
+                `;
+                siklarListesi.appendChild(col);
+            });
+            if (siklarContainer) siklarContainer.classList.remove('d-none');
+        } else {
+            if (siklarContainer) siklarContainer.classList.add('d-none');
+        }
+    }
+
+    // Açıklama / Not
+    const aciklamaContainer = document.getElementById('onizlemeAciklamaContainer');
+    const aciklamaEl = document.getElementById('onizlemeAciklama');
+    if (soru.aciklama && soru.aciklama.trim()) {
+        if (aciklamaEl) aciklamaEl.textContent = soru.aciklama;
+        if (aciklamaContainer) aciklamaContainer.classList.remove('d-none');
+    } else {
+        if (aciklamaContainer) aciklamaContainer.classList.add('d-none');
+    }
+
+    // Modalı Aç
+    if (!soruOnizlemeModal) {
+        const onizlemeEl = document.getElementById('soruOnizlemeModal');
+        if (onizlemeEl) soruOnizlemeModal = new bootstrap.Modal(onizlemeEl);
+    }
+    if (soruOnizlemeModal) {
+        soruOnizlemeModal.show();
+    }
+}
+window.acSoruOnizlemeModal = acSoruOnizlemeModal;
+
+function onizlemeOncekiSoru() {
+    const gecerliIndexler = getGecerliOnizlemeIndexleri();
+    const pos = gecerliIndexler.indexOf(aktifOnizlemeIndex);
+    if (pos > 0) {
+        acSoruOnizlemeModal(gecerliIndexler[pos - 1]);
+    }
+}
+window.onizlemeOncekiSoru = onizlemeOncekiSoru;
+
+function onizlemeSonrakiSoru() {
+    const gecerliIndexler = getGecerliOnizlemeIndexleri();
+    const pos = gecerliIndexler.indexOf(aktifOnizlemeIndex);
+    if (pos >= 0 && pos < gecerliIndexler.length - 1) {
+        acSoruOnizlemeModal(gecerliIndexler[pos + 1]);
+    }
+}
+window.onizlemeSonrakiSoru = onizlemeSonrakiSoru;
+
+function onizlemeSoruAtla(val) {
+    const idx = parseInt(val, 10);
+    if (!isNaN(idx)) {
+        acSoruOnizlemeModal(idx);
+    }
+}
+window.onizlemeSoruAtla = onizlemeSoruAtla;
+
+function onizlemeMevcutSoruyuDuzenle() {
+    if (soruOnizlemeModal) {
+        soruOnizlemeModal.hide();
+    }
+    duzenleSoru(aktifOnizlemeIndex);
+}
+window.onizlemeMevcutSoruyuDuzenle = onizlemeMevcutSoruyuDuzenle;
 
 // Filtre ve Test Fonksiyonları
 window.testCozumLinki = function() {
@@ -1243,7 +2036,17 @@ window.sifirlaSoruFiltre = function() {
     if (a) a.value = '';
     const z = document.getElementById('soruFiltreZorluk');
     if (z) z.value = '';
+    const k = document.getElementById('soruFiltreKaynak');
+    if (k) k.value = '';
     guncelleSoruListesi();
+};
+
+window.kaynagaGoreFiltrele = function(kaynak) {
+    const k = document.getElementById('soruFiltreKaynak');
+    if (k) {
+        k.value = kaynak;
+        guncelleSoruListesi();
+    }
 };
 
 window.etiketeGoreFiltrele = function(etiket) {
@@ -1309,6 +2112,7 @@ async function bankaKaydet() {
     const originalText = kaydetBtn.innerHTML;
     kaydetBtn.disabled = true;
     kaydetBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Kaydediliyor...';
+    showGlobalLoader("Soru Bankası Kaydediliyor...", `${sorular.length} soru ve veritabanı paketleniyor, lütfen bekleyin...`);
 
     try {
         // CSRF token'ı al
@@ -1383,6 +2187,7 @@ async function bankaKaydet() {
         // Loading'i kaldır
         kaydetBtn.disabled = false;
         kaydetBtn.innerHTML = originalText;
+        hideGlobalLoader();
     }
 }
 
@@ -1601,7 +2406,7 @@ function topluAnahtarSablonIndir() {
     link.download = `soru_anahtarlari_${new Date().getTime()}.csv`;
     link.click();
 
-    showNotification('Şablon dosyası indirildi!', 'success');
+    showNotification('Åablon dosyası indirildi!', 'success');
 }
 
 /**
@@ -1722,8 +2527,20 @@ async function bankaKaydet() {
         db.run("INSERT INTO BankaAyarlari (BankaAdi, ToplamSoruSayisi, OlusturmaTarihi) VALUES (?,?,?)", [bankaAdi, sorular.length, new Date().toISOString()]);
 
         const dbData = db.export();
-        const nfh = await window.showSaveFilePicker({ suggestedName: bankaAdi + '.mg', types: [{ description: 'Soru Bankası', accept: {'application/octet-stream': ['.mg']}}]});
-        const w = await nfh.createWritable(); await w.write(dbData); await w.close();
+        if (typeof window.showSaveFilePicker === 'function') {
+            const nfh = await window.showSaveFilePicker({ suggestedName: bankaAdi + '.mg', types: [{ description: 'Soru Bankası', accept: {'application/octet-stream': ['.mg']}}]});
+            const w = await nfh.createWritable(); await w.write(dbData); await w.close();
+        } else {
+            const blob = new Blob([dbData], { type: 'application/octet-stream' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = bankaAdi + '.mg';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
         showNotification('Kaydedildi!', 'success');
     } catch (e) { if (e.name !== 'AbortError') showNotification('Hata: ' + e.message, 'error'); }
     finally { kaydetBtn.disabled = false; kaydetBtn.innerHTML = originalText; }
@@ -1889,7 +2706,7 @@ function fileToBase64(file) {
  */
 async function topluAnahtarSablonIndir() {
     try {
-        showNotification('Şablon hazırlanıyor...', 'info');
+        showNotification('Åablon hazırlanıyor...', 'info');
         
         // Mevcut soruların sadece gerekli kısımlarını gönder (Base64'leri gönderme, çok ağır olur)
         const simplifiedSorular = sorular.map(s => ({
@@ -1915,9 +2732,9 @@ async function topluAnahtarSablonIndir() {
             a.click();
             window.URL.revokeObjectURL(url);
             a.remove();
-            showNotification('Şablon indirildi.', 'success');
+            showNotification('Åablon indirildi.', 'success');
         } else {
-            showNotification('Şablon oluşturulurken hata oluştu.', 'error');
+            showNotification('Åablon oluşturulurken hata oluştu.', 'error');
         }
     } catch (error) {
         console.error('Hata:', error);
@@ -2029,9 +2846,12 @@ async function topluKlasorSoruEkle(e) {
         return;
     }
 
-    showNotification(`${imageFiles.length} resim işleniyor...`, 'info');
+    showGlobalLoader("Toplu Sorular Ekleniyor...", `0 / ${imageFiles.length} resim taranıyor ve optimize ediliyor...`);
+    await new Promise(r => setTimeout(r, 40));
+
     imageFiles.sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true, sensitivity: 'base'}));
 
+    let count = 0;
     for (const file of imageFiles) {
         try {
             let base64 = await fileToBase64(file);
@@ -2052,24 +2872,41 @@ async function topluKlasorSoruEkle(e) {
                 olusturmaTarihi: new Date().toISOString()
             };
             sorular.push(yeniSoru);
+            count++;
+            if (count % 5 === 0 || count === imageFiles.length) {
+                updateGlobalLoader("Toplu Sorular Ekleniyor...", `${count} / ${imageFiles.length} resim işlendi...`);
+                await new Promise(r => setTimeout(r, 10));
+            }
         } catch (err) {
             console.error('Dosya işleme hatası:', file.name, err);
         }
     }
 
+    updateGlobalLoader("Sorular Kaydediliyor...", "Çalışma alanı güncelleniyor...");
     guncelleSoruListesi();
     await saveToWorkspace();
+    hideGlobalLoader();
     showNotification('Toplu yükleme tamamlandı.', 'success');
     e.target.value = '';
 }
 
 window.topluKlasorSoruEkle = topluKlasorSoruEkle;
 
+function guncelleSecimSayaci() {
+    const count = document.querySelectorAll('.soru-sec:checked').length;
+    const sayacEl = document.getElementById('seciliSepetSayaci');
+    if (sayacEl) {
+        sayacEl.textContent = String(count);
+    }
+}
+window.guncelleSecimSayaci = guncelleSecimSayaci;
+
 /**
  * Tüm soruları seçer
  */
 function tumunuSec() {
     document.querySelectorAll('.soru-sec').forEach(cb => cb.checked = true);
+    guncelleSecimSayaci();
 }
 
 /**
@@ -2077,6 +2914,7 @@ function tumunuSec() {
  */
 function tumunuKaldir() {
     document.querySelectorAll('.soru-sec').forEach(cb => cb.checked = false);
+    guncelleSecimSayaci();
 }
 
 /**
@@ -2112,13 +2950,13 @@ window.secilenleriSil = secilenleriSil;
 
 
 // ============================================
-// SEPETE SORU GÃ–NDERME FONKSÄ°YONU
+// SEPETE SORU GÖNDERME FONKSİYONU
 // ============================================
 
 async function secilenleriSepeteGonder() {
     const checkboxes = document.querySelectorAll('.soru-sec:checked');
     if (checkboxes.length === 0) {
-        showNotification('LÃ¼tfen Ã¶nce soru seÃ§iniz!', 'warning');
+        showNotification('Lütfen önce soru seçiniz!', 'warning');
         return;
     }
 
@@ -2130,7 +2968,7 @@ async function secilenleriSepeteGonder() {
             if (!Array.isArray(sepetSorular)) sepetSorular = [];
         }
     } catch (e) {
-        console.error('Sepet okunurken hata oluÅŸtu:', e);
+        console.error('Sepet okunurken hata oluştu:', e);
         sepetSorular = [];
     }
 
@@ -2175,12 +3013,395 @@ async function secilenleriSepeteGonder() {
             }
             showNotification(msg, 'success');
         } else {
-            showNotification('SeÃ§ilen tÃ¼m sorular zaten sepette mevcut!', 'info');
+            showNotification('Seçilen tüm sorular zaten sepette mevcut!', 'info');
         }
     } catch (e) {
-        console.error('Sepete kaydederken hata oluÅŸtu:', e);
-        showNotification('Sepete kaydedilirken hata oluÅŸtu!', 'error');
+        console.error('Sepete kaydederken hata oluştu:', e);
+        showNotification('Sepete kaydedilirken hata oluştu!', 'error');
     }
 }
 
 window.secilenleriSepeteGonder = secilenleriSepeteGonder;
+
+
+// ============================================
+// PDF SEÇİM VE SERİ EKLEME (pdfSecModal)
+// ============================================
+window.cachedPdfDoc = null;
+window.currentPdfPage = 1;
+window.lastPdfCropSize = null;
+let pdfCropper = null;
+let pdfZoomFactor = 1;
+let pdfBaseWrapperSize = null;
+let isSeriMod = false;
+
+function updatePdfZoomDisplay(factor) {
+    const zInfo = document.getElementById('pdfZoomInfo');
+    if (!zInfo) return;
+    const pct = Math.max(10, Math.round((factor || 1) * 100));
+    zInfo.textContent = pct + '%';
+}
+
+function setPdfZoom(newFactor) {
+    const activeCropper = window.pdfCropper || pdfCropper;
+    const wrapper = document.getElementById('pdfCropperWrapper');
+    if (!activeCropper || !wrapper || !pdfBaseWrapperSize) return;
+
+    pdfZoomFactor = Math.max(0.5, Math.min(4.0, Math.round(newFactor * 100) / 100));
+
+    const prevData = activeCropper.getData();
+    const hadCrop = prevData && prevData.width > 5 && prevData.height > 5;
+
+    if (Math.abs(pdfZoomFactor - 1) < 0.001) {
+        pdfZoomFactor = 1;
+        wrapper.style.width = pdfBaseWrapperSize.width + 'px';
+        wrapper.style.height = pdfBaseWrapperSize.height + 'px';
+    } else {
+        wrapper.style.width = Math.round(pdfBaseWrapperSize.width * pdfZoomFactor) + 'px';
+        wrapper.style.height = Math.round(pdfBaseWrapperSize.height * pdfZoomFactor) + 'px';
+    }
+
+    activeCropper.resize();
+    if (hadCrop) {
+        activeCropper.setData(prevData);
+    } else {
+        activeCropper.clear();
+    }
+
+    updatePdfZoomDisplay(pdfZoomFactor);
+}
+
+async function renderPdfSecModalPage(pageNum) {
+    if (!window.cachedPdfDoc) return;
+    if (pageNum < 1) pageNum = 1;
+    if (pageNum > window.cachedPdfDoc.numPages) pageNum = window.cachedPdfDoc.numPages;
+    window.currentPdfPage = pageNum;
+
+    try {
+        if (typeof setLoader === 'function') setLoader(true, "PDF Sayfası Hazırlanıyor...");
+        const page = await window.cachedPdfDoc.getPage(pageNum);
+        const select = document.getElementById('pdfQualitySelect');
+        const scale = select ? parseFloat(select.value) : 2.5;
+        const viewport = page.getViewport({ scale: scale });
+
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+        canvas.height = viewport.height;
+        canvas.width = viewport.width;
+
+        await page.render({ canvasContext: context, viewport: viewport }).promise;
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
+        
+        const cropperImg = document.getElementById('pdfCropperImage');
+        const wrapper = document.getElementById('pdfCropperWrapper');
+        const containerEl = document.getElementById('pdfCropperContainer');
+        if (cropperImg) {
+            if (pdfCropper) {
+                pdfCropper.destroy();
+                pdfCropper = null;
+                window.pdfCropper = null;
+            }
+            if (wrapper) {
+                wrapper.style.width = '';
+                wrapper.style.height = '100%';
+            }
+            if (containerEl) {
+                containerEl.scrollTop = 0;
+                containerEl.scrollLeft = 0;
+            }
+            pdfZoomFactor = 1;
+            updatePdfZoomDisplay(1);
+
+            cropperImg.src = dataUrl;
+            
+            const pdfPageInput = document.getElementById('pdfPageInput');
+            if (pdfPageInput) pdfPageInput.value = pageNum;
+            
+            const pdfTotalPages = document.getElementById('pdfTotalPages');
+            if (pdfTotalPages) pdfTotalPages.innerText = "/ " + window.cachedPdfDoc.numPages;
+            
+            setTimeout(() => {
+                if (pdfCropper) pdfCropper.destroy();
+                if (wrapper) {
+                    const rect = wrapper.getBoundingClientRect();
+                    pdfBaseWrapperSize = {
+                        width: rect.width || cropperImg.clientWidth || 600,
+                        height: rect.height || cropperImg.clientHeight || 800
+                    };
+                }
+                pdfCropper = new Cropper(cropperImg, {
+                    aspectRatio: NaN,
+                    viewMode: 1,
+                    autoCropArea: 1,
+                    movable: false,
+                    zoomable: false,
+                    zoomOnWheel: false,
+                    scalable: false,
+                    rotatable: false,
+                    responsive: false,
+                    guides: true,
+                    center: true,
+                    highlight: true,
+                    background: true,
+                    cropBoxResizable: true,
+                    cropBoxMovable: true,
+                    ready: function () {
+                        updatePdfZoomDisplay(pdfZoomFactor);
+                    },
+                    cropend: function () {
+                        const data = pdfCropper.getData();
+                        if (data && data.width > 5 && data.height > 5) {
+                            window.lastPdfCropSize = { width: data.width, height: data.height };
+                        }
+                    }
+                });
+                window.pdfCropper = pdfCropper;
+            }, 300);
+        }
+    } catch (error) {
+        console.error('PDF Sayfa Hatası:', error);
+    } finally {
+        if (typeof setLoader === 'function') setLoader(false);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    const pdfResmiSecBtn = document.getElementById('pdfResmiSecBtn'); // Tekli seçim butonu (soruEkleModal içinde)
+    const pdfSeriSoruEkleBtn = document.getElementById('pdfSeriSoruEkleBtn'); // Seri ekleme butonu (ana sayfada)
+    const pdfResmiInput = document.getElementById('pdfResmiInput');
+    
+    const pdfSecModalEl = document.getElementById('pdfSecModal');
+    let pdfSecModal = null;
+    if (pdfSecModalEl) {
+        pdfSecModal = new bootstrap.Modal(pdfSecModalEl);
+    }
+
+    const btnPdfPrev = document.getElementById('pdfPrevPageBtn');
+    const btnPdfNext = document.getElementById('pdfNextPageBtn');
+    const pdfPageInput = document.getElementById('pdfPageInput');
+    const pdfGoToPageBtn = document.getElementById('pdfGoToPageBtn');
+    const pdfDegistirBtn = document.getElementById('pdfDegistirBtn');
+    
+    // Zoom butonları
+    const pdfZoomInBtn = document.getElementById('pdfZoomInBtn');
+    const pdfZoomOutBtn = document.getElementById('pdfZoomOutBtn');
+    const pdfFitHeightBtn = document.getElementById('pdfFitHeightBtn');
+
+    if (btnPdfPrev) btnPdfPrev.addEventListener('click', () => renderPdfSecModalPage(window.currentPdfPage - 1));
+    if (btnPdfNext) btnPdfNext.addEventListener('click', () => renderPdfSecModalPage(window.currentPdfPage + 1));
+    
+    if (pdfGoToPageBtn && pdfPageInput) {
+        pdfGoToPageBtn.addEventListener('click', () => {
+            let val = parseInt(pdfPageInput.value);
+            if (!isNaN(val)) renderPdfSecModalPage(val);
+        });
+    }
+
+    if (pdfZoomInBtn) pdfZoomInBtn.addEventListener('click', () => setPdfZoom(pdfZoomFactor + 0.15));
+    if (pdfZoomOutBtn) pdfZoomOutBtn.addEventListener('click', () => setPdfZoom(pdfZoomFactor - 0.15));
+    if (pdfFitHeightBtn) {
+        pdfFitHeightBtn.addEventListener('click', () => {
+            const wrapper = document.getElementById('pdfCropperWrapper');
+            const containerEl = document.getElementById('pdfCropperContainer');
+            if (containerEl) {
+                containerEl.scrollTop = 0;
+                containerEl.scrollLeft = 0;
+            }
+            if (wrapper) {
+                wrapper.style.width = '';
+                wrapper.style.height = '100%';
+            }
+            setPdfZoom(1);
+        });
+    }
+
+    const pdfCropperContainerEl = document.getElementById('pdfCropperContainer');
+    if (pdfCropperContainerEl) {
+        pdfCropperContainerEl.addEventListener('wheel', (e) => {
+            if (e.ctrlKey) {
+                e.preventDefault();
+                setPdfZoom(pdfZoomFactor + (e.deltaY < 0 ? 0.15 : -0.15));
+            }
+        }, { passive: false });
+    }
+
+    if (pdfDegistirBtn) {
+        pdfDegistirBtn.addEventListener('click', () => {
+            pdfResmiInput.value = '';
+            pdfResmiInput.click();
+        });
+    }
+
+    // Tekli Seçim (Mevcut soruEkleModal içine resim atar, pencere kapanır)
+    if (pdfResmiSecBtn) {
+        pdfResmiSecBtn.addEventListener('click', () => {
+            isSeriMod = false;
+            document.getElementById('pdfKategoriBar').style.setProperty('display', 'none', 'important');
+            document.getElementById('pdfDogruCevapContainer').style.setProperty('display', 'none', 'important');
+            document.getElementById('pdfZorlukContainer')?.style.setProperty('display', 'none', 'important');
+            document.getElementById('pdfSeriEkleBtn').style.setProperty('display', 'none', 'important');
+            document.getElementById('pdfOnaylaBtn').style.setProperty('display', 'inline-block', 'important');
+
+            if (window.cachedPdfDoc) {
+                if (pdfSecModal) pdfSecModal.show();
+                renderPdfSecModalPage(window.currentPdfPage);
+            } else {
+                pdfResmiInput.click();
+            }
+        });
+    }
+
+    // Seri Ekleme Seçimi (Ana sayfadan basılır, peş peşe kaydeder, pencere kapanmaz)
+    if (pdfSeriSoruEkleBtn) {
+        pdfSeriSoruEkleBtn.addEventListener('click', () => {
+            isSeriMod = true;
+            document.getElementById('pdfKategoriBar').style.setProperty('display', 'flex', 'important');
+            document.getElementById('pdfDogruCevapContainer').style.setProperty('display', 'flex', 'important');
+            document.getElementById('pdfZorlukContainer')?.style.setProperty('display', 'flex', 'important');
+            document.getElementById('pdfSeriEkleBtn').style.setProperty('display', 'inline-block', 'important');
+            document.getElementById('pdfOnaylaBtn').style.setProperty('display', 'none', 'important');
+
+            if (window.cachedPdfDoc) {
+                if (pdfSecModal) pdfSecModal.show();
+                renderPdfSecModalPage(window.currentPdfPage);
+            } else {
+                pdfResmiInput.click();
+            }
+        });
+    }
+
+    // Dosya seçildiğinde PDF'i yükle ve pencereyi aç
+    if (pdfResmiInput) {
+        pdfResmiInput.addEventListener('change', async function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            try {
+                if (typeof setLoader === 'function') setLoader(true, "PDF Dosyası Yükleniyor...");
+                window.currentPdfFileName = file.name ? file.name.replace(/\.pdf$/i, '') : '';
+                const arrayBuffer = await file.arrayBuffer();
+                window.cachedPdfDoc = await pdfjsLib.getDocument(arrayBuffer).promise;
+                window.currentPdfPage = 1;
+                
+                if (pdfSecModal) pdfSecModal.show();
+                await renderPdfSecModalPage(1);
+            } catch (error) {
+                console.error('PDF Hatası:', error);
+                if (typeof showAlert === 'function') showAlert("PDF okunurken hata oluştu.", "danger");
+            } finally {
+                e.target.value = ''; 
+                if (typeof setLoader === 'function') setLoader(false);
+            }
+        });
+    }
+
+    // PDF Dosya Adını Kaynak Kutusuna Yaz Butonu
+    const pdfDosyaAdiKaynakBtn = document.getElementById('pdfDosyaAdiKaynakBtn');
+    if (pdfDosyaAdiKaynakBtn) {
+        pdfDosyaAdiKaynakBtn.addEventListener('click', () => {
+            const pdfKaynakInput = document.getElementById('pdfKaynakInput');
+            if (!pdfKaynakInput) return;
+            if (window.currentPdfFileName) {
+                pdfKaynakInput.value = window.currentPdfFileName;
+            } else if (typeof showNotification === 'function') {
+                showNotification('Henüz yüklü bir PDF dosyası bulunmuyor.', 'warning');
+            }
+        });
+    }
+
+    // 1. Tekli Mod Onay Butonu (Sadece resmi seçer)
+    const pdfOnaylaBtn = document.getElementById('pdfOnaylaBtn');
+    if (pdfOnaylaBtn) {
+        pdfOnaylaBtn.addEventListener('click', () => {
+            if (!pdfCropper) return;
+            const curData = pdfCropper.getData();
+            if (curData && curData.width > 5 && curData.height > 5) {
+                window.lastPdfCropSize = { width: curData.width, height: curData.height };
+            }
+            const croppedCanvas = pdfCropper.getCroppedCanvas();
+            if (!croppedCanvas) {
+                if (typeof showNotification === 'function') showNotification('Lütfen bir alan kırpın.', 'warning');
+                return;
+            }
+
+            const dataUrl = croppedCanvas.toDataURL('image/jpeg', 0.95);
+            soruResmiBase64 = dataUrl;
+
+            if (typeof window.gosterSoruResmiOnizleme === 'function') {
+                window.gosterSoruResmiOnizleme(dataUrl);
+            } else if (typeof gosterSoruResmiOnizleme === 'function') {
+                gosterSoruResmiOnizleme(dataUrl);
+            }
+            
+            if (pdfSecModal) pdfSecModal.hide();
+        });
+    }
+
+    // 2. Seri Mod Kaydet Butonu (Resmi ve bilgileri alıp doğrudan DB'ye kaydeder)
+    const pdfSeriEkleBtnForm = document.getElementById('pdfSeriEkleBtn');
+    if (pdfSeriEkleBtnForm) {
+        pdfSeriEkleBtnForm.addEventListener('click', () => {
+            if (!pdfCropper) return;
+            const curData = pdfCropper.getData();
+            if (curData && curData.width > 5 && curData.height > 5) {
+                window.lastPdfCropSize = { width: curData.width, height: curData.height };
+            }
+            const croppedCanvas = pdfCropper.getCroppedCanvas();
+            if (!croppedCanvas) {
+                if (typeof showNotification === 'function') showNotification('Lütfen bir alan kırpın.', 'warning');
+                return;
+            }
+
+            // Görseli Base64 yap
+            const dataUrl = croppedCanvas.toDataURL('image/jpeg', 0.95);
+            soruResmiBase64 = dataUrl;
+
+            // Kategori seçimlerini ana forma aktar (böylece soruKaydet doğru okur)
+            const d = document.getElementById('pdfDersSelect');
+            const k = document.getElementById('pdfKonuSelect');
+            const kz = document.getElementById('pdfKazanimSelect');
+            if (d && document.getElementById('dersSelect')) document.getElementById('dersSelect').value = d.value;
+            if (k && document.getElementById('konuSelect')) document.getElementById('konuSelect').value = k.value;
+            if (kz && document.getElementById('kazanimSelect')) document.getElementById('kazanimSelect').value = kz.value;
+
+            // Şık ve Diğer ayarlar
+            document.getElementById('soruMetniInput').value = '';
+            
+            const seciliSik = document.querySelector('input[name="pdfDogruSik"]:checked');
+            if (seciliSik) {
+                const anaFormRadyo = document.querySelector('input[name="dogruSik"][value="' + seciliSik.value + '"]');
+                if (anaFormRadyo) anaFormRadyo.checked = true;
+            }
+
+            const seciliZorluk = document.querySelector('input[name="pdfZorlukSeviye"]:checked')?.value || 'orta';
+            const zorlukSelectEl = document.getElementById('zorlukSelect');
+            if (zorlukSelectEl) zorlukSelectEl.value = seciliZorluk;
+
+            const pdfKaynakVal = document.getElementById('pdfKaynakInput')?.value?.trim() || '';
+            const kaynakInputEl = document.getElementById('kaynakInput');
+            if (kaynakInputEl) kaynakInputEl.value = pdfKaynakVal;
+
+            // Önceki soru formunu da güncelle (görsel olarak)
+            if (typeof window.gosterSoruResmiOnizleme === 'function') {
+                window.gosterSoruResmiOnizleme(dataUrl);
+            } else if (typeof gosterSoruResmiOnizleme === 'function') {
+                gosterSoruResmiOnizleme(dataUrl);
+            }
+
+            // Soruyu DB'ye kaydet
+            if (typeof window.soruKaydet === 'function') {
+                const curData = pdfCropper.getData();
+                if (curData && curData.width > 5 && curData.height > 5) {
+                    window.lastPdfCropSize = { width: curData.width, height: curData.height };
+                }
+                window.soruKaydet();
+                if (typeof showNotification === 'function') {
+                    showNotification('Soru Seriye Eklendi! Sıradakini kesebilirsiniz.', 'success');
+                }
+                
+                // Cropper'ı temizle
+                pdfCropper.clear();
+            }
+        });
+    }
+});

@@ -1,39 +1,188 @@
 @{
     ViewData["Title"] = "Yeni Soru Bankası Oluştur";
     // SHIELD_ENCRYPTION_START
-    var sifre = ViewData["Sifre"] as string;
+    var sifre = ViewData["Sifre"] as string ?? "";
+    var kullaniciTuru = Context.Session.GetString("KullaniciTuru") ?? "";
     // SHIELD_ENCRYPTION_END
 }
- 
+
 <!DOCTYPE html>
 <html lang="tr">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"]</title>
-    
+
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
-    
     <!-- Bootstrap Icons -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet" />
-    
     <!-- Cropper.js CSS -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css" rel="stylesheet" />
-    
     <!-- Özel CSS -->
     <link href="~/css/soru-bankasi.css" rel="stylesheet" />
+
+    <style>
+        /* ==========================================================
+           PDF SEÇİM MODALI
+           Amaç: Modal her zaman ekrana sığsın, PDF sayfası ilk
+           açıldığında çerçevenin yüksekliğini AŞMASIN.
+           ========================================================== */
+        #pdfSecModal .modal-dialog {
+            max-width: 98vw;
+            height: calc(100vh - 1rem);   /* ekran yüksekliğine sabitle */
+            margin: .5rem auto;
+        }
+
+        #pdfSecModal .modal-content {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        #pdfSecModal .pdf-modal-body {
+            flex: 1 1 auto;
+            min-height: 0;
+            height: 100%;
+            display: flex;
+            flex-direction: row;
+            overflow: hidden;
+            background-color: #e9ecef;
+            padding: 0;
+        }
+
+        #pdfLeftSidebar {
+            width: 240px;
+            flex-shrink: 0;
+            height: 100%;
+            overflow-y: auto;
+            background-color: #f8f9fa;
+            border-right: 1px solid #dee2e6;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #pdfRightSidebar {
+            width: 168px;
+            flex-shrink: 0;
+            height: 100%;
+            overflow-y: auto;
+            background-color: #f8f9fa;
+            border-left: 1px solid #dee2e6;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #pdfCropperContainer {
+            flex: 1 1 auto;
+            min-width: 0;
+            min-height: 0;
+            height: 100%;
+            box-sizing: border-box;
+            overflow: auto;                 /* zoom yapılınca kaydırma çıkar */
+            position: relative;
+            background: #e9ecef;
+            padding: 8px;
+        }
+
+        #pdfCropperWrapper {
+            position: relative;
+            width: max-content;
+            height: 100%;                   /* kapsayıcı yüksekliği */
+            margin: 0 auto;
+            background: #fff;
+            border-radius: 4px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, .15);
+        }
+
+        #pdfCropperImage {
+            display: block;
+            max-width: none;
+        }
+
+        /* Varsayılan: sayfa yüksekliğe sığar. JS zoom için img.style.width
+           verdiği anda bu kural devre dışı kalır ve zoom serbest çalışır. */
+        #pdfCropperImage:not([style*="width"]) {
+            height: 100%;
+            width: auto;
+        }
+
+        /* Mobil Uyumluluk: PDF Modalı ve Soru Resmi Önizleme */
+        @@media (max-width: 768px) {
+            #pdfSecModal .modal-dialog {
+                max-width: 100vw;
+                height: 100vh;
+                margin: 0;
+            }
+            #pdfSecModal .pdf-modal-body {
+                flex-direction: column;
+                overflow-y: auto;
+            }
+            #pdfLeftSidebar {
+                width: 100%;
+                height: auto;
+                max-height: 32vh;
+                border-right: none;
+                border-bottom: 1px solid #dee2e6;
+            }
+            #pdfCropperContainer {
+                min-height: 45vh;
+                height: 50vh;
+            }
+            #pdfRightSidebar {
+                width: 100%;
+                height: auto;
+                border-left: none;
+                border-top: 1px solid #dee2e6;
+            }
+            #soruResmiPreview {
+                min-height: 240px !important;
+            }
+        }
+
+        /* Siyah-Beyaz önizleme filtresi */
+        .cropper-bw-active .cropper-view-box img,
+        .cropper-bw-active .cropper-canvas img {
+            filter: grayscale(100%) contrast(145%) brightness(105%);
+        }
+
+        /* Soru Kartları Tıklanabilirlik ve Hover Efekti */
+        .question-card {
+            cursor: pointer;
+            transition: transform 0.18s ease, box-shadow 0.18s ease;
+        }
+        .question-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) !important;
+        }
+        .question-card .btn,
+        .question-card .form-check-input,
+        .question-card .drag-handle,
+        .question-card a {
+            cursor: default;
+        }
+        .question-card .drag-handle {
+            cursor: move !important;
+        }
+
+        /* Önizleme Modal Şık Kartları */
+        .onizleme-sik-item {
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+        .onizleme-sik-item.dogru-sik {
+            background-color: rgba(25, 135, 84, 0.12) !important;
+            border-color: #198754 !important;
+        }
+    </style>
 </head>
 
 <body>
-    @* CSRF Token - Gizli input olarak ekleyin *@
+    @* CSRF Token *@
+    @Html.AntiForgeryToken()
 
-    
-
-    <input type="hidden" name="__RequestVerificationToken" value="@Html.AntiForgeryToken()" />
-    
     <div class="container-fluid mt-4">
-        
+
         <!-- HEADER BÖLÜMÜ -->
         <div class="row mb-4">
             <div class="col-12">
@@ -54,7 +203,7 @@
                 </div>
             </div>
         </div>
-        
+
         <!-- BANKA ADI VE KONTROL BUTONLARI -->
         <div class="row mb-4">
             <div class="col-12">
@@ -65,10 +214,10 @@
                                 <label for="bankaAdi" class="form-label fw-bold">
                                     <i class="bi bi-folder"></i> Banka Adı *
                                 </label>
-                                <input type="text" 
-                                       class="form-control form-control-lg" 
-                                       id="bankaAdi" 
-                                       placeholder="Örn: 2024 Matematik Sorular">
+                                <input type="text"
+                                       class="form-control form-control-lg"
+                                       id="bankaAdi"
+                                       placeholder="Örn: 2024 Matematik Soruları">
                             </div>
                             <div class="col-md-8">
                                 <div class="d-flex gap-2 flex-wrap">
@@ -104,7 +253,7 @@
                         <button class="btn btn-outline-primary btn-sm" onclick="document.getElementById('topluKlasorInput').click()">
                             <i class="bi bi-folder-plus"></i> Klasörden Toplu Soru Ekle
                         </button>
-                        <input type="file" id="topluKlasorInput" webkitdirectory directory multiple style="display:none" 
+                        <input type="file" id="topluKlasorInput" webkitdirectory directory multiple style="display:none"
                                onchange="topluKlasorSoruEkle(event)" />
                     </div>
                     <div class="col-md-6">
@@ -116,7 +265,7 @@
                             <button class="btn btn-outline-success btn-sm" onclick="document.getElementById('topluExcelInput').click()">
                                 <i class="bi bi-upload"></i> Excel Yükle
                             </button>
-                            <input type="file" id="topluExcelInput" accept=".xlsx" style="display:none" 
+                            <input type="file" id="topluExcelInput" accept=".xlsx" style="display:none"
                                    onchange="topluExcelYukle(event)" />
                         </div>
                     </div>
@@ -152,7 +301,7 @@
                 </div>
             </div>
         </div>
-        
+
         <!-- EXPORT BÖLÜMÜ -->
         <div class="export-section">
             <h5 class="mb-3">
@@ -160,13 +309,13 @@
             </h5>
             <div class="row g-2 mb-3">
                 <div class="col-md-6">
-                    <input id="pdfBaslik" 
-                           class="form-control" 
+                    <input id="pdfBaslik"
+                           class="form-control"
                            placeholder="PDF/Word Başlığı (örn: MATEMATİK SINAVI)">
                 </div>
                 <div class="col-md-6">
-                    <input id="pdfAltBilgi" 
-                           class="form-control" 
+                    <input id="pdfAltBilgi"
+                           class="form-control"
                            placeholder="Alt Bilgi (örn: 10. Sınıf | 40 Dakika)">
                 </div>
             </div>
@@ -178,7 +327,7 @@
                     <i class="bi bi-plus-square-fill"></i> Seçililerden Yeni Banka
                 </button>
             </div>
-            
+
             <!-- GLOBAL ZOOM KONTROLÜ -->
             <div class="global-zoom-bar mt-3 pt-3 border-top">
                 <div class="d-flex justify-content-between align-items-center flex-wrap">
@@ -201,14 +350,13 @@
             </div>
         </div>
 
-        
         <!-- TOPLU İŞLEMLER ÇUBUĞU -->
-        <div id="topluIslemlerBar" class="mb-3 p-2 bg-light border rounded shadow-sm d-none">
+        <div id="topluIslemlerBar" class="mb-3 p-2 bg-light border rounded shadow-sm d-none sticky-top" style="top: 10px; z-index: 1020;">
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <div class="small fw-bold text-muted">
                     <i class="bi bi-check2-square"></i> Seçili Sorularla İşlem Yap:
                 </div>
-                <div class="d-flex gap-2">
+                <div class="d-flex gap-2 flex-wrap">
                     <button class="btn btn-outline-primary btn-sm" onclick="tumunuSec()">
                         <i class="bi bi-check-all"></i> Tümünü Seç
                     </button>
@@ -218,15 +366,14 @@
                     <button class="btn btn-danger btn-sm" onclick="secilenleriSil()">
                         <i class="bi bi-trash"></i> Seçilenleri Sil
                     </button>
-                      <button class="btn btn-warning btn-sm" onclick="secilenleriSepeteGonder()">
-                          <i class="bi bi-cart-plus"></i> Se&ccedil;ilenleri Sepete G&ouml;nder
-                      </button>
+                    <button class="btn btn-warning btn-sm fw-semibold" id="btnSecilenleriSepeteGonder" onclick="secilenleriSepeteGonder()">
+                        <i class="bi bi-cart-plus"></i> Seçilenleri Sepete Gönder (<span id="seciliSepetSayaci">0</span>)
+                    </button>
                 </div>
             </div>
         </div>
-        
-        <!-- SORU LİSTESİ -->
-                <!-- GÖRÜNÜM VE DÜZEN AYARLARI -->
+
+        <!-- GÖRÜNÜM VE DÜZEN AYARLARI -->
         <div class="card shadow-sm mb-3">
             <div class="card-body p-3">
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
@@ -240,7 +387,7 @@
                             <button type="button" class="btn btn-outline-primary" id="gridBtn_3" onclick="setCardLayout('col-12 col-sm-6 col-md-4 col-lg-3 mb-3', 3)"><i class="bi bi-grid-3x3"></i> 4 Sütun (Mini)</button>
                         </div>
                     </div>
-                    
+
                     <!-- Daralt / Genişlet Seçenekleri -->
                     <div class="d-flex align-items-center gap-2">
                         <span class="small fw-bold text-muted"><i class="bi bi-arrows-angle-contract"></i> Kartları Sığdır:</span>
@@ -259,7 +406,7 @@
         <div class="card shadow-sm mb-3 border-0 bg-white">
             <div class="card-body p-3">
                 <div class="row g-2 align-items-center">
-                    <div class="col-md-5 col-sm-12">
+                    <div class="col-md-4 col-sm-12">
                         <div class="input-group input-group-sm">
                             <span class="input-group-text bg-light text-muted border-end-0"><i class="bi bi-search"></i></span>
                             <input type="text" id="soruFiltreArama" class="form-control border-start-0" placeholder="Metin, etiket veya kaynakta ara..." oninput="window.uygulaSoruFiltre()" />
@@ -268,7 +415,7 @@
                             </button>
                         </div>
                     </div>
-                    <div class="col-md-3 col-sm-6">
+                    <div class="col-md-2 col-sm-6">
                         <select id="soruFiltreZorluk" class="form-select form-select-sm" onchange="window.uygulaSoruFiltre()">
                             <option value="">🎯 Tüm Zorluklar</option>
                             <option value="cokKolay">🟢 Çok Kolay</option>
@@ -278,7 +425,12 @@
                             <option value="cokZor">🔴 Çok Zor</option>
                         </select>
                     </div>
-                    <div class="col-md-4 col-sm-6 d-flex align-items-center justify-content-end gap-2">
+                    <div class="col-md-3 col-sm-6">
+                        <select id="soruFiltreKaynak" class="form-select form-select-sm" onchange="window.uygulaSoruFiltre()">
+                            <option value="">📚 Tüm Kaynaklar</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3 col-sm-12 d-flex align-items-center justify-content-end gap-2">
                         <span id="filtreSonucBilgisi" class="badge bg-light text-dark border small py-2 px-2"></span>
                         <button type="button" class="btn btn-sm btn-outline-secondary" onclick="window.sifirlaSoruFiltre()" title="Filtreleri Sıfırla">
                             <i class="bi bi-arrow-counterclockwise"></i> Sıfırla
@@ -288,19 +440,15 @@
             </div>
         </div>
 
+        <!-- SORU LİSTESİ -->
         <div id="soruListesi" class="mb-5">
             <div class="alert alert-info text-center">
                 <i class="bi bi-info-circle fs-1"></i>
                 <p class="mt-3">Henüz soru eklenmedi. "Soru Ekle" butonuna tıklayarak başlayın!</p>
             </div>
         </div>
-        
+
     </div>
-    
-
-
-
-
 
     <!-- ============================================
          SORU EKLE MODAL
@@ -331,9 +479,10 @@
                     </div>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
+
                 <div class="modal-body p-4">
                     <div class="row">
-                        
+
                         <!-- SOL TARAF - Resim -->
                         <div class="col-xl-5 col-lg-5 mb-3 mb-lg-0 d-flex flex-column">
                             <div class="card h-100 shadow-sm border-0 d-flex flex-column">
@@ -348,10 +497,14 @@
                                             <i class="bi bi-upload"></i> Resim Seç ve Kırp
                                         </button>
 
+                                        <button type="button" class="btn btn-sm btn-outline-dark shadow-sm py-1 px-2" id="kameraResmiSecBtn" title="Kameradan fotoğraf çekerek soru ekle">
+                                            <i class="bi bi-camera"></i> Kameradan Çek
+                                        </button>
+
                                         <button type="button" class="btn btn-sm btn-outline-success shadow-sm py-1 px-2" id="panodanYapistirBtn" title="Panodaki resmi yapıştır (Kısayol: Ctrl + V)">
                                             <i class="bi bi-clipboard-plus"></i> Panodan Yapıştır <kbd class="bg-light text-success border border-success ms-1 small" style="font-size: 0.7rem; padding: 1px 4px;">Ctrl+V</kbd>
                                         </button>
-                                        
+
                                         <div class="input-group input-group-sm shadow-sm" style="width: auto; border-radius: 6px;">
                                             <span class="input-group-text bg-light border-primary text-primary px-2 py-1" title="Görüntü Kalitesi">
                                                 <i class="bi bi-display"></i>
@@ -368,9 +521,10 @@
                                         </div>
                                     </div>
                                     <input type="file" id="soruResmiInput" accept="image/*" style="display:none" />
-                                    <input type="file" id="pdfResmiInput" accept="application/pdf" style="display:none" />
-                                    
-                                    <!-- Soru Resmi Önizleme (Büyütülmüş Alan) -->
+                                    <input type="file" id="kameraResmiInput" accept="image/*" capture="environment" style="display:none" />
+                                    <input type="file" id="pdfResmiInput" accept=".pdf,application/pdf" style="display:none" />
+
+                                    <!-- Soru Resmi Önizleme -->
                                     <div id="soruResmiPreview" class="flex-grow-1 my-1" style="overflow: auto; flex: 1 1 auto; height: 100%; min-height: 480px; max-height: calc(100vh - 210px); border: 2px dashed #cbd5e1; border-radius: 8px; padding: 10px; background: #f8fafc; display: flex; align-items: center; justify-content: center; position: relative;">
                                         <span class="text-muted text-center p-4">
                                             <i class="bi bi-card-image fs-1 opacity-50 d-block mb-1"></i>
@@ -378,7 +532,20 @@
                                         </span>
                                     </div>
 
-                                    <!-- Zoom Butonları (Soru Resminin Altında) -->
+                                    <!-- Görsel Boyut Uyarısı ve Çözünürlük Düşürme -->
+                                    <div id="soruResimBoyutBar" class="alert alert-light border py-2 px-2 my-1 d-none flex-wrap align-items-center justify-content-between gap-2 small">
+                                        <span id="soruResimBoyutMetni" class="fw-semibold"></span>
+                                        <div class="d-flex gap-1">
+                                            <button type="button" class="btn btn-sm btn-outline-warning text-dark py-0 px-2" onclick="soruResmiCozunurlukDusur(900, 0.72)">
+                                                Orta (900px)
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="soruResmiCozunurlukDusur(600, 0.60)">
+                                                Düşük (600px)
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Zoom Butonları -->
                                     <div id="zoomKontrolleriModal" class="d-flex justify-content-center gap-2 pt-2 border-top mt-auto" style="display:none !important;">
                                         <button type="button" class="btn btn-sm btn-outline-secondary" onclick="zoomModal(0.1)" title="Yakınlaştır">
                                             <i class="bi bi-zoom-in"></i>
@@ -393,7 +560,7 @@
                                 </div>
                             </div>
                         </div>
-                        
+
                         <!-- ORTA TARAF - Soru Metni ve Şıklar -->
                         <div class="col-xl-4 col-lg-4 col-md-6 mb-3 mb-lg-0">
                             <div class="card h-100 shadow-sm border-0">
@@ -403,35 +570,32 @@
                                     </h6>
                                 </div>
                                 <div class="card-body p-3 pt-2" style="overflow-y: auto; max-height: calc(100vh - 170px);">
-                                    
-                                    <!-- MATEMATİK & SEMBOL ARAÇ ÇUBUĞU (TOOLBAR) -->
+
+                                    <!-- MATEMATİK & SEMBOL ARAÇ ÇUBUĞU -->
                                     <div class="math-toolbar border rounded p-2 mb-3 bg-light shadow-sm">
                                         <div class="d-flex justify-content-between align-items-center mb-1">
                                             <span class="small fw-bold text-primary d-flex align-items-center gap-1" style="font-size: 0.82rem;">
-                                                <i class="bi bi-calculator"></i> Matematik & Sembol Çubuğu
+                                                <i class="bi bi-calculator"></i> Matematik &amp; Sembol Çubuğu
                                             </span>
                                             <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none text-secondary" id="toggleMathDrawerBtn" onclick="window.toggleMathDrawer()" style="font-size: 0.78rem;">
                                                 <span id="toggleMathDrawerText">Tüm Semboller</span> <i class="bi bi-chevron-down" id="toggleMathDrawerIcon"></i>
                                             </button>
                                         </div>
 
-                                        <!-- Hızlı Erişim Butonları (Her Zaman Görünür) -->
+                                        <!-- Hızlı Erişim Butonları -->
                                         <div class="d-flex flex-wrap gap-1 align-items-center">
-                                            <!-- Hızlı Üst İndisler -->
                                             <div class="btn-group btn-group-sm" role="group" title="Üst İndisler">
                                                 <button type="button" class="btn btn-outline-primary math-btn py-0 px-2 fw-bold" onmousedown="event.preventDefault()" onclick="window.sembolEkle('²')" title="Kare (x²)">x²</button>
                                                 <button type="button" class="btn btn-outline-primary math-btn py-0 px-2 fw-bold" onmousedown="event.preventDefault()" onclick="window.sembolEkle('³')" title="Küp (x³)">x³</button>
                                                 <button type="button" class="btn btn-outline-primary math-btn py-0 px-2" onmousedown="event.preventDefault()" onclick="window.secileniUstIndisYap()" title="Seçileni Üst İndise Çevir (veya ²)"><i class="bi bi-arrow-up-short"></i>xʸ</button>
                                             </div>
 
-                                            <!-- Hızlı Alt İndisler -->
                                             <div class="btn-group btn-group-sm" role="group" title="Alt İndisler">
                                                 <button type="button" class="btn btn-outline-secondary math-btn py-0 px-2 fw-bold" onmousedown="event.preventDefault()" onclick="window.sembolEkle('₁')" title="Alt 1 (x₁)">x₁</button>
                                                 <button type="button" class="btn btn-outline-secondary math-btn py-0 px-2 fw-bold" onmousedown="event.preventDefault()" onclick="window.sembolEkle('₂')" title="Alt 2 (x₂)">x₂</button>
-                                                <button type="button" class="btn btn-outline-secondary math-btn py-0 px-2" onmousedown="event.preventDefault()" onclick="window.secileniAltIndisYap()" title="Seçileni Alt İndise Çevir (veya ₁)"><i class="bi bi-arrow-down-short"></i>xᵧ</button>
+                                                <button type="button" class="btn btn-outline-secondary math-btn py-0 px-2" onmousedown="event.preventDefault()" onclick="window.secileniAltIndisYap()" title="Seçileni Alt İndise Çevir (veya ₁)"><i class="bi bi-arrow-down-short"></i>xᵢ</button>
                                             </div>
 
-                                            <!-- Temel Matematik & Fen Sembolleri -->
                                             <div class="btn-group btn-group-sm" role="group">
                                                 <button type="button" class="btn btn-outline-dark math-btn py-0 px-2 fw-bold" onmousedown="event.preventDefault()" onclick="window.sembolEkle('√')" title="Karekök (√)">√</button>
                                                 <button type="button" class="btn btn-outline-dark math-btn py-0 px-2 fw-bold" onmousedown="event.preventDefault()" onclick="window.sembolEkle('π')" title="Pi Sayısı (π)">π</button>
@@ -443,9 +607,8 @@
                                             </div>
                                         </div>
 
-                                        <!-- Genişletilebilir Tüm Semboller Bölümü (Drawer) -->
+                                        <!-- Genişletilebilir Tüm Semboller (Drawer) -->
                                         <div id="mathSymbolsDrawer" class="d-none mt-2 pt-2 border-top">
-                                            <!-- Sekmeler -->
                                             <ul class="nav nav-pills nav-fill mb-2" id="mathTabs" role="tablist" style="font-size: 0.73rem;">
                                                 <li class="nav-item" role="presentation">
                                                     <button class="nav-link active py-1 px-1" id="tab-ust-tab" data-bs-toggle="pill" data-bs-target="#tab-ust" type="button" role="tab">Üst İndis</button>
@@ -468,7 +631,7 @@
                                                 <!-- Üst İndisler -->
                                                 <div class="tab-pane fade show active" id="tab-ust" role="tabpanel">
                                                     <div class="d-flex flex-wrap gap-1">
-                                                        @foreach(var sym in new[] {"⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹", "⁺", "⁻", "ⁿ", "ˣ", "ʸ", "ᵃ", "ᵇ", "⁽", "⁾"})
+                                                        @foreach (var sym in new[] { "⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹", "⁺", "⁻", "ⁿ", "ˣ", "ʸ", "ᵃ", "ᵇ", "⁽", "⁾" })
                                                         {
                                                             <button type="button" class="btn btn-sm btn-outline-primary math-grid-btn p-1 px-2" onmousedown="event.preventDefault()" onclick="window.sembolEkle('@sym')">@sym</button>
                                                         }
@@ -478,7 +641,7 @@
                                                 <!-- Alt İndisler -->
                                                 <div class="tab-pane fade" id="tab-alt" role="tabpanel">
                                                     <div class="d-flex flex-wrap gap-1">
-                                                        @foreach(var sym in new[] {"₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉", "₊", "₋", "ₐ", "ₑ", "ₒ", "ₓ", "ₕ", "ₖ", "ₘ", "ₙ", "₍", "₎"})
+                                                        @foreach (var sym in new[] { "₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉", "₊", "₋", "₍", "₎", "ₑ", "ₒ", "ₓ", "ₕ", "ₖ", "ₘ", "ₙ", "ₚ" })
                                                         {
                                                             <button type="button" class="btn btn-sm btn-outline-secondary math-grid-btn p-1 px-2" onmousedown="event.preventDefault()" onclick="window.sembolEkle('@sym')">@sym</button>
                                                         }
@@ -488,7 +651,7 @@
                                                 <!-- İşlem & Kesir -->
                                                 <div class="tab-pane fade" id="tab-islem" role="tabpanel">
                                                     <div class="d-flex flex-wrap gap-1">
-                                                        @foreach(var sym in new[] {"√", "∛", "∜", "±", "×", "÷", "·", "≤", "≥", "≠", "≈", "≡", "∞", "½", "⅓", "¼", "¾", "⅕", "⅙", "⅛", "‰", "∑", "∏", "∫"})
+                                                        @foreach (var sym in new[] { "√", "∛", "∜", "±", "×", "÷", "·", "≤", "≥", "≠", "≈", "≡", "∞", "½", "⅓", "¼", "¾", "⅕", "⅙", "⅛", "‰", "∑", "∏", "∫" })
                                                         {
                                                             <button type="button" class="btn btn-sm btn-outline-dark math-grid-btn p-1 px-2" onmousedown="event.preventDefault()" onclick="window.sembolEkle('@sym')">@sym</button>
                                                         }
@@ -498,7 +661,7 @@
                                                 <!-- Geometri / Fizik / Yunan -->
                                                 <div class="tab-pane fade" id="tab-yunan" role="tabpanel">
                                                     <div class="d-flex flex-wrap gap-1">
-                                                        @foreach(var sym in new[] {"°", "π", "α", "β", "γ", "θ", "λ", "μ", "Δ", "Ω", "ρ", "σ", "φ", "ω", "∠", "⊥", "∥", "△", "∼", "≅"})
+                                                        @foreach (var sym in new[] { "°", "π", "α", "β", "γ", "θ", "λ", "μ", "Δ", "Ω", "Φ", "σ", "φ", "ω", "∠", "⊥", "∥", "△", "∼", "≅" })
                                                         {
                                                             <button type="button" class="btn btn-sm btn-outline-success math-grid-btn p-1 px-2" onmousedown="event.preventDefault()" onclick="window.sembolEkle('@sym')">@sym</button>
                                                         }
@@ -508,7 +671,7 @@
                                                 <!-- Küme & Mantık & Ok -->
                                                 <div class="tab-pane fade" id="tab-mantik" role="tabpanel">
                                                     <div class="d-flex flex-wrap gap-1">
-                                                        @foreach(var sym in new[] {"∈", "∉", "⊂", "⊃", "⊆", "⊇", "∪", "∩", "∅", "∀", "∃", "∧", "∨", "¬", "→", "↔", "⇒", "⇔"})
+                                                        @foreach (var sym in new[] { "∈", "∉", "⊂", "⊃", "⊆", "⊇", "∪", "∩", "∅", "∀", "∃", "∧", "∨", "¬", "→", "←", "⇒", "⇔" })
                                                         {
                                                             <button type="button" class="btn btn-sm btn-outline-info math-grid-btn p-1 px-2" onmousedown="event.preventDefault()" onclick="window.sembolEkle('@sym')">@sym</button>
                                                         }
@@ -523,7 +686,7 @@
                                         </div>
                                     </div>
 
-                                    <!-- Soru Metni (Şıkların Üzerinde) -->
+                                    <!-- Soru Metni -->
                                     <div class="mb-3">
                                         <div class="d-flex justify-content-between align-items-center mb-2 bg-light p-2 rounded">
                                             <label class="form-label fw-bold mb-0 text-primary small">
@@ -536,10 +699,10 @@
                                                 </label>
                                             </div>
                                         </div>
-                                        <textarea class="form-control" id="soruMetniInput" rows="4" 
+                                        <textarea class="form-control" id="soruMetniInput" rows="4"
                                                   placeholder="Soru metnini buraya yazın..."></textarea>
                                         <div class="form-text small mt-1">
-                                            <i class="bi bi-info-circle text-primary"></i> 
+                                            <i class="bi bi-info-circle text-primary"></i>
                                             Soru metni resim içindeyse anahtarı kapatıp boş bırakın.
                                         </div>
                                     </div>
@@ -554,34 +717,34 @@
                                                 <input class="form-check-input" type="checkbox" id="sikkarAyriMi">
                                             </div>
                                         </div>
-                                        
+
                                         <p class="text-muted small mb-2 d-flex justify-content-between align-items-center flex-wrap gap-1">
                                             <span><i class="bi bi-check2-circle text-success"></i> Doğru cevabı işaretleyin:</span>
                                             <span class="badge bg-light text-dark border"><kbd class="bg-white text-dark border">Alt</kbd> + <kbd class="bg-white text-dark border">A</kbd>/<kbd class="bg-white text-dark border">B</kbd>/<kbd class="bg-white text-dark border">C</kbd>/<kbd class="bg-white text-dark border">D</kbd>/<kbd class="bg-white text-dark border">E</kbd></span>
                                         </p>
-                                        
+
                                         <div id="siklar-container" class="d-flex flex-column gap-2">
-                                            @foreach(var harf in new[] {"A", "B", "C", "D", "E"})
+                                            @foreach (var harf in new[] { "A", "B", "C", "D", "E" })
                                             {
                                                 <div class="input-group input-group-sm">
                                                     <span class="input-group-text bg-white p-0">
-                                                        <input type="radio" 
-                                                               name="dogruSik" 
-                                                               id="dogruSik_@harf" 
-                                                               value="@harf" 
+                                                        <input type="radio"
+                                                               name="dogruSik"
+                                                               id="dogruSik_@harf"
+                                                               value="@harf"
                                                                @(harf == "A" ? "checked" : "")
                                                                class="btn-check">
                                                         <label class="btn btn-outline-success border-0 px-3 py-1 m-0 fw-bold" for="dogruSik_@harf" title="Doğru Cevap @harf (Kısayol: Alt + @harf)">@harf</label>
                                                     </span>
-                                                    <input type="text" 
-                                                           class="form-control sikk-input border-start-0 bg-light" 
-                                                           id="@harf" 
+                                                    <input type="text"
+                                                           class="form-control sikk-input border-start-0 bg-light"
+                                                           id="@harf"
                                                            placeholder="@harf şıkkı (İsteğe bağlı)">
                                                 </div>
                                             }
                                         </div>
                                     </div>
-                                    
+
                                 </div>
                             </div>
                         </div>
@@ -595,7 +758,7 @@
                                     </h6>
                                 </div>
                                 <div class="card-body p-3 pt-2" style="overflow-y: auto; max-height: calc(100vh - 170px);">
-                                    
+
                                     <div class="bg-light p-3 rounded mb-3">
                                         <div class="mb-3">
                                             <label class="form-label small fw-bold text-muted mb-1 d-flex align-items-center">
@@ -624,17 +787,16 @@
                                     </div>
 
                                     <div class="alert alert-light border small text-muted p-2 mb-3">
-                                        <i class="bi bi-info-circle text-info me-1"></i> 
+                                        <i class="bi bi-info-circle text-info me-1"></i>
                                         Ders, konu ve kazanım seçimi opsiyoneldir. Soru bankasını gruplamak ve filtrelemek için kullanılır.
                                     </div>
 
                                     <!-- SORU ÖZELLİKLERİ & EK BİLGİLER -->
                                     <div class="border rounded p-3 bg-light">
                                         <h6 class="text-primary fw-bold small mb-2 d-flex align-items-center">
-                                            <i class="bi bi-sliders me-1"></i> Soru Özellikleri & Notlar
+                                            <i class="bi bi-sliders me-1"></i> Soru Özellikleri &amp; Notlar
                                         </h6>
 
-                                        <!-- Zorluk Seviyesi -->
                                         <div class="mb-2">
                                             <label class="form-label small fw-bold text-muted mb-1 d-flex align-items-center">
                                                 <i class="bi bi-speedometer2 text-warning me-1"></i> Zorluk Seviyesi
@@ -648,7 +810,6 @@
                                             </select>
                                         </div>
 
-                                        <!-- Kaynak -->
                                         <div class="mb-2">
                                             <label class="form-label small fw-bold text-muted mb-1 d-flex align-items-center">
                                                 <i class="bi bi-journal-bookmark text-primary me-1"></i> Kaynak
@@ -656,7 +817,6 @@
                                             <input type="text" class="form-control form-control-sm" id="kaynakInput" placeholder="Örn: 2024 LGS, MEB, Özgün..." />
                                         </div>
 
-                                        <!-- Etiketler -->
                                         <div class="mb-2">
                                             <label class="form-label small fw-bold text-muted mb-1 d-flex align-items-center">
                                                 <i class="bi bi-tags text-success me-1"></i> Etiketler
@@ -665,7 +825,6 @@
                                             <small class="text-muted" style="font-size:0.75rem;">Virgülle ayırarak birden fazla etiket girebilirsiniz.</small>
                                         </div>
 
-                                        <!-- Çözüm Linki -->
                                         <div class="mb-2">
                                             <label class="form-label small fw-bold text-muted mb-1 d-flex align-items-center">
                                                 <i class="bi bi-link-45deg text-danger me-1"></i> Çözüm Linki / Videosu
@@ -678,7 +837,6 @@
                                             </div>
                                         </div>
 
-                                        <!-- Açıklama / Ek Not -->
                                         <div class="mb-2">
                                             <label class="form-label small fw-bold text-muted mb-1 d-flex align-items-center">
                                                 <i class="bi bi-sticky text-info me-1"></i> Açıklama / Not
@@ -689,52 +847,23 @@
                                         <!-- Tarih Bilgisi (Düzenleme modunda görünür) -->
                                         <div id="soruTarihBilgisi" class="alert alert-light border small text-muted p-2 mb-0 mt-2" style="display:none;"></div>
                                     </div>
-                                    
+
                                 </div>
                             </div>
                         </div>
-                        
+
                     </div>
-                    
-                    <script>
-                    // Şıklar ayrı mı anahtarını dinle
-                    document.getElementById('sikkarAyriMi')?.addEventListener('change', function() {
-                        const inputs = document.querySelectorAll('.sikk-input');
-                        inputs.forEach(input => {
-                            input.disabled = !this.checked;
-                            if (!this.checked) {
-                                input.placeholder = 'Şıklar resim içinde';
-                            } else {
-                                const harf = input.id;
-                                input.placeholder = `${harf} şıkkı`;
-                            }
-                        });
-                    });
-                    
-                    // Soru metni ayrı mı anahtarını dinle
-                    document.getElementById('soruMetniAyriMi')?.addEventListener('change', function() {
-                        const textarea = document.getElementById('soruMetniInput');
-                        textarea.disabled = !this.checked;
-                        if (!this.checked) {
-                            textarea.placeholder = 'Soru metni resim içinde';
-                        } else {
-                            textarea.placeholder = 'Soru metnini buraya yazın...';
-                        }
-                    });
-                    </script>
                 </div>
-                <div class="modal-footer" style="pointer-events: auto !important; position: relative; z-index: 1057;">
-                    <button type="button" class="btn btn-success" id="soruKaydetBtn" onclick="window.soruKaydet(event)" title="Kaydet (Kısayol: Ctrl + K)" style="pointer-events: auto !important; position: relative; z-index: 1058;"> 
-                        <i class="bi bi-check-circle"></i> Kaydet <kbd class="bg-white text-success border ms-1 small" style="font-size: 0.72rem; padding: 2px 5px;">Ctrl+K</kbd>
-                    </button>
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" onclick="console.log('[HTML CLICK] İptal butonuna tıklandı!')" style="pointer-events: auto !important; position: relative; z-index: 1058;">
-                        <i class="bi bi-x-circle"></i> İptal
-                    </button>
+
+                <div class="modal-footer d-flex justify-content-end gap-2 flex-wrap" style="pointer-events: auto !important; position: relative; z-index: 1057;">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Kapat</button>
+                    <button type="button" class="btn btn-primary" id="soruKaydetBtn"><i class="bi bi-save"></i> Soruyu Kaydet</button>
+                    <button type="button" class="btn btn-success" id="soruKaydetVeKapatBtn"><i class="bi bi-check-circle"></i> Kaydet ve Kapat</button>
                 </div>
             </div>
         </div>
     </div>
-    
+
     <!-- ============================================
          CROPPER MODAL
          ============================================ -->
@@ -748,146 +877,265 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body text-center">
-                    <img id="cropperImage" style="max-width:100%; max-height:500px;">
-                    <div class="mt-3">
+                    <div class="d-flex flex-wrap justify-content-center gap-2 mb-2" id="cropperToolbar">
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Döndürme">
+                            <button type="button" class="btn btn-outline-secondary" id="cropperRotateLeftBtn" title="90° Sola Döndür">
+                                <i class="bi bi-arrow-counterclockwise"></i> 90° Sol
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" id="cropperRotateRightBtn" title="90° Sağa Döndür">
+                                <i class="bi bi-arrow-clockwise"></i> 90° Sağ
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" id="cropperTiltLeftBtn" title="5° Sola Eğ">
+                                -5°
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" id="cropperTiltRightBtn" title="5° Sağa Eğ">
+                                +5°
+                            </button>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-dark" id="cropperBwBtn" title="Siyah-Beyaz (Belge) Modunu Aç/Kapat">
+                            <i class="bi bi-contrast"></i> Siyah-Beyaz
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="cropperResetBtn" title="Tüm düzenlemeleri sıfırla">
+                            <i class="bi bi-arrow-repeat"></i> Sıfırla
+                        </button>
+                    </div>
+                    <div id="cropperImageWrapper" style="max-height: 60vh; overflow: hidden;">
+                        <img id="cropperImage" style="max-width:100%; max-height:500px;">
+                    </div>
+                    <div class="mt-2">
                         <small class="text-muted">
-                            <i class="bi bi-mouse"></i> Fareyi sürükleyerek kırpma alanını ayarlayın. 
-                            Tekerlek ile yakınlaştırabilirsiniz.
+                            <i class="bi bi-mouse"></i> Fare veya parmağınızla kırpma alanını ayarlayın. Döndürme ve siyah-beyaz filtreyi yukarıdan uygulayabilirsiniz.
                         </small>
                     </div>
                 </div>
-                <div class="modal-footer" style="pointer-events: auto !important; position: relative; z-index: 1057;">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-                        <i class="bi bi-x-circle"></i> İptal
-                    </button>
-                    <button type="button" class="btn btn-primary" id="cropperOnaylaBtn">
-                        <i class="bi bi-check-circle"></i> Onayla
-                    </button>
+                <div class="modal-footer d-flex justify-content-end gap-2" style="pointer-events: auto !important; position: relative; z-index: 1057;">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">İptal</button>
+                    <button type="button" class="btn btn-primary" id="cropperOnaylaBtn">Onayla</button>
                 </div>
             </div>
         </div>
     </div>
-    
+
     <!-- ============================================
-         PDF SEÇİM MODALİ
+         KAMERA ÇEKİM MODALI (Masaüstü / WebRTC)
+         ============================================ -->
+    <div class="modal fade" id="kameraModal" tabindex="-1" aria-hidden="true" style="z-index: 1065;">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content">
+                <div class="modal-header bg-dark text-white py-2">
+                    <h6 class="modal-title mb-0"><i class="bi bi-camera"></i> Kameradan Soru Çek</h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                </div>
+                <div class="modal-body p-2 text-center bg-black">
+                    <video id="kameraVideo" autoplay playsinline style="max-width: 100%; max-height: 65vh; border-radius: 4px;"></video>
+                    <canvas id="kameraCanvas" style="display: none;"></canvas>
+                </div>
+                <div class="modal-footer py-2 d-flex justify-content-between">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="kameraDosyaSecFallbackBtn">
+                        <i class="bi bi-folder2-open"></i> Dosyadan Seç
+                    </button>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">İptal</button>
+                        <button type="button" class="btn btn-sm btn-success fw-bold" id="kameraCekBtn">
+                            <i class="bi bi-camera-fill"></i> Fotoğraf Çek ve Düzenle
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================
+         PDF SEÇİM MODALI
          ============================================ -->
     <div class="modal fade" id="pdfSecModal" tabindex="-1" aria-hidden="true" style="z-index: 1060;">
-        <div class="modal-dialog modal-xl" style="z-index: 1061;">
-            <div class="modal-content" style="pointer-events: auto !important; position: relative; z-index: 1056;">
-                <div class="modal-header bg-primary text-white d-flex align-items-center justify-content-between">
-                    <h5 class="modal-title mb-0">
-                        <i class="bi bi-file-pdf"></i> PDF'den Sayfa Seç ve Kırp
-                    </h5>
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="d-flex align-items-center gap-1 bg-white rounded p-1 shadow-sm">
-                            <span class="small fw-bold text-primary ms-1"><i class="bi bi-display"></i> Görüntü Kalitesi:</span>
-                            <select class="form-select form-select-sm border-0 text-primary fw-bold" id="pdfQualitySelect" style="width: auto; background-color: transparent;">
-                                <option value="1.0">Düşük (Hızlı)</option>
-                                <option value="1.5">Standart</option>
-                                <option value="2.5" selected>Yüksek (Önerilen)</option>
-                                <option value="4.0">Maksimum (Yavaş)</option>
-                            </select>
+        <div class="modal-dialog modal-xl modal-dialog-centered">
+            <div class="modal-content" style="pointer-events: auto !important;">
+                <div class="modal-body pdf-modal-body">
+                    <!-- SOL YAN PANEL: Başlık, PDF/Kalite Ayarları ve Ders/Konu/Kazanım -->
+                    <div id="pdfLeftSidebar">
+                        <div class="bg-primary text-white p-2 flex-shrink-0">
+                            <h6 class="modal-title mb-0 fw-bold">
+                                <i class="bi bi-file-pdf"></i> PDF'den Sayfa Seç ve Kırp
+                            </h6>
                         </div>
-                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
-                    </div>
-                </div>
-                
-                <!-- Seri Soru Ekleme için Ders/Konu/Kazanım Seçimi -->
-                <div class="bg-light p-2 border-bottom d-flex align-items-center gap-2 justify-content-center flex-wrap" id="pdfKategoriBar" style="display:none !important;">
-                    <div class="d-flex align-items-center gap-1">
-                        <span class="small fw-bold">Ders:</span>
-                        <select class="form-select form-select-sm" id="pdfDersSelect" style="min-width: 150px; width: auto;">
-                            <option value="">Ders Seçin</option>
-                        </select>
-                    </div>
-                    <div class="d-flex align-items-center gap-1">
-                        <span class="small fw-bold">Konu:</span>
-                        <select class="form-select form-select-sm" id="pdfKonuSelect" style="min-width: 150px; width: auto;">
-                            <option value="">Önce ders seçin</option>
-                        </select>
-                    </div>
-                    <div class="d-flex align-items-center gap-1">
-                        <span class="small fw-bold">Kazanım:</span>
-                        <select class="form-select form-select-sm" id="pdfKazanimSelect" style="min-width: 180px; width: auto;">
-                            <option value="">Önce konu seçin</option>
-                        </select>
-                    </div>
-                </div>
 
-                <div class="modal-body text-center d-flex flex-column align-items-center" style="max-height: 65vh; overflow: hidden; background-color: #e9ecef; padding: 10px;">
-                    <div id="pdfCropperContainer" style="box-shadow: 0 4px 15px rgba(0,0,0,0.15); background: white; padding: 10px; border-radius: 4px; width: 100%; height: 100%; max-height: 60vh; overflow: auto; position: relative;">
-                        <div id="pdfCropperWrapper" style="position: relative; width: 100%; height: auto; margin: 0 auto;">
-                            <img id="pdfCropperImage" style="display: block; width: 100%; height: 100%;">
+                        <div class="p-2 d-flex flex-column gap-2 border-bottom bg-white flex-shrink-0">
+                            <button type="button" class="btn btn-sm btn-outline-primary fw-bold w-100" id="pdfDegistirBtn">
+                                <i class="bi bi-folder2-open"></i> PDF Değiştir
+                            </button>
+                            <div>
+                                <label for="pdfQualitySelect" class="form-label small fw-bold text-primary mb-1">
+                                    <i class="bi bi-display"></i> Görüntü Kalitesi
+                                </label>
+                                <select class="form-select form-select-sm border-primary text-primary fw-bold w-100" id="pdfQualitySelect">
+                                    <option value="1.0">Düşük (Hızlı)</option>
+                                    <option value="1.5">Standart</option>
+                                    <option value="2.5" selected>Yüksek (Önerilen)</option>
+                                    <option value="4.0">Maksimum (Yavaş)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Seri Soru Ekleme için Ders/Konu/Kazanım Seçimi -->
+                        <div class="p-2 flex-column gap-2 flex-grow-1" id="pdfKategoriBar" style="display:none !important;">
+                            <div class="card border-0 shadow-sm flex-grow-1">
+                                <div class="card-header bg-light py-1 px-2 small fw-bold text-secondary">
+                                    <i class="bi bi-tags"></i> Ders / Konu / Kazanım
+                                </div>
+                                <div class="card-body p-2 d-flex flex-column gap-2">
+                                    <div>
+                                        <label for="pdfDersSelect" class="form-label small fw-bold mb-1">Ders</label>
+                                        <select class="form-select form-select-sm w-100" id="pdfDersSelect">
+                                            <option value="">Ders Seçin</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label for="pdfKonuSelect" class="form-label small fw-bold mb-1">Konu</label>
+                                        <select class="form-select form-select-sm w-100" id="pdfKonuSelect">
+                                            <option value="">Önce ders seçin</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label for="pdfKazanimSelect" class="form-label small fw-bold mb-1">Kazanım</label>
+                                        <select class="form-select form-select-sm w-100" id="pdfKazanimSelect">
+                                            <option value="">Önce konu seçin</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <div class="d-flex align-items-center justify-content-between mb-1">
+                                            <label for="pdfKaynakInput" class="form-label small fw-bold mb-0">Kaynak</label>
+                                            <button type="button" class="btn btn-outline-secondary py-0 px-1" id="pdfDosyaAdiKaynakBtn" style="font-size: 0.65rem; line-height: 1.3;" title="Açık olan PDF dosyasının adını kaynak olarak yazar">
+                                                PDF Adını Kullan
+                                            </button>
+                                        </div>
+                                        <input type="text" class="form-control form-control-sm w-100" id="pdfKaynakInput" placeholder="Örn: 2024 LGS, MEB..." />
+                                    </div>
+
+                                    <div class="mt-auto pt-2 border-top d-flex flex-column gap-1" style="font-size: 0.72rem; opacity: 0.85;">
+                                        <span title="Kırpma alanını temizler"><kbd class="bg-secondary text-white border-0">Alt + S</kbd> Kırpma Sıfırla</span>
+                                        <span title="En son yapılan seçim boyutunu tekrar uygular"><kbd class="bg-secondary text-white border-0">Alt + R</kbd> Son Seçimi Tekrarla</span>
+                                        <span title="Şık seçimi yapar"><kbd class="bg-secondary text-white border-0">Alt + A-E</kbd> Şık Seçimi</span>
+                                        <span title="Zorluk seviyesini seçer"><kbd class="bg-secondary text-white border-0">Alt + 1-5</kbd> Zorluk Seçimi</span>
+                                        <span title="Seriye soru ekler"><kbd class="bg-secondary text-white border-0">Alt + Q</kbd> Soru Ekle</span>
+                                        <span title="Yakınlaştırmada sayfayı kaydırır"><kbd class="bg-secondary text-white border-0">Ok Tuşları</kbd> Kaydır</span>
+                                        <span title="PDF sayfaları arasında geçiş yapar"><kbd class="bg-secondary text-white border-0">PgUp / PgDn</kbd> Önceki / Sonraki Sayfa</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ORTA ALAN: PDF GÖRÜNTÜLEME ALANI (Tam yükseklik) -->
+                    <div id="pdfCropperContainer" class="text-center">
+                        <div id="pdfCropperWrapper">
+                            <img id="pdfCropperImage" alt="PDF sayfası">
                         </div>
                     </div>
                     <canvas id="pdfHiddenCanvas" style="display:none;"></canvas>
-                </div>
-                <div class="modal-footer d-flex justify-content-between flex-wrap gap-2 py-2">
-                    <div class="d-flex align-items-center gap-2">
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="pdfPrevPageBtn">
-                            <i class="bi bi-chevron-left"></i> Önceki
-                        </button>
-                        <div class="d-flex align-items-center gap-1">
-                            <span class="small">Sayfa</span>
-                            <input type="number" id="pdfPageInput" class="form-control form-control-sm text-center" style="width: 55px;" min="1" value="1">
-                            <span id="pdfTotalPages" class="small me-1">/ 0</span>
-                            <button type="button" class="btn btn-sm btn-primary py-0 px-2" id="pdfGoToPageBtn">Git</button>
+
+                    <!-- SAĞ YAN PANEL: Kapat, Sayfa Gezinme, Zoom, Cevap Anahtarı ve İşlem Butonları -->
+                    <div id="pdfRightSidebar">
+                        <div class="bg-primary text-white p-2 d-flex align-items-center justify-content-between flex-shrink-0">
+                            <span class="small fw-bold"><i class="bi bi-sliders"></i> Kontroller</span>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
                         </div>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="pdfNextPageBtn">
-                            <i class="bi bi-chevron-right"></i> Sonraki
-                        </button>
-                    </div>
-                    <div class="d-flex align-items-center gap-1">
-                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="pdfZoomOutBtn" title="Uzaklaştır">
-                            <i class="bi bi-zoom-out"></i>
-                        </button>
-                        <span id="pdfZoomInfo" class="small fw-bold text-muted" style="min-width: 40px;">150%</span>
-                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="pdfZoomInBtn" title="Yakınlaştır">
-                            <i class="bi bi-zoom-in"></i>
-                        </button>
-                    </div>
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <!-- Seri Soru Ekleme için Doğru Cevap Seçimi (Radyo Butonlar) -->
-                        <div class="d-flex align-items-center gap-2 me-2" id="pdfDogruCevapContainer" style="display:none;">
-                            <span class="small fw-bold">Cevap:</span>
-                            <div class="btn-group btn-group-sm" role="group" aria-label="Doğru Cevap">
-                                <input type="radio" class="btn-check" name="pdfDogruSik" id="pdfDogruA" value="A" checked>
-                                <label class="btn btn-sm btn-outline-success px-2 py-1" for="pdfDogruA">A</label>
 
-                                <input type="radio" class="btn-check" name="pdfDogruSik" id="pdfDogruB" value="B">
-                                <label class="btn btn-sm btn-outline-success px-2 py-1" for="pdfDogruB">B</label>
+                        <div class="p-2 d-flex flex-column gap-2 flex-grow-1">
+                            <!-- Sayfa Gezinme -->
+                            <div class="card border-0 shadow-sm">
+                                <div class="card-body p-2 d-flex flex-column gap-1">
+                                    <div class="d-flex align-items-center justify-content-between gap-1" style="font-size: 0.72rem;">
+                                        <span class="fw-bold">Sayfa</span>
+                                        <div class="d-flex align-items-center gap-1">
+                                            <input type="number" id="pdfPageInput" class="form-control form-control-sm text-center px-1" style="width: 44px; font-size: 0.72rem; height: 24px;" min="1" value="1">
+                                            <span id="pdfTotalPages" class="text-muted" style="font-size: 0.72rem;">/ 0</span>
+                                        </div>
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-primary w-100 py-0" id="pdfGoToPageBtn" style="font-size: 0.72rem; height: 22px;">Git</button>
+                                    <div class="d-flex gap-1 mt-1">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary flex-fill px-1 py-0" id="pdfPrevPageBtn" style="font-size: 0.7rem; height: 24px;" title="Önceki Sayfa">
+                                            <i class="bi bi-chevron-left"></i> Önceki
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary flex-fill px-1 py-0" id="pdfNextPageBtn" style="font-size: 0.7rem; height: 24px;" title="Sonraki Sayfa">
+                                            Sonraki <i class="bi bi-chevron-right"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
 
-                                <input type="radio" class="btn-check" name="pdfDogruSik" id="pdfDogruC" value="C">
-                                <label class="btn btn-sm btn-outline-success px-2 py-1" for="pdfDogruC">C</label>
+                            <!-- Yakınlaştırma -->
+                            <div class="card border-0 shadow-sm">
+                                <div class="card-body p-2 d-flex flex-column gap-1">
+                                    <div class="d-flex align-items-center justify-content-between gap-1">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="pdfZoomOutBtn" title="Uzaklaştır">
+                                            <i class="bi bi-zoom-out"></i>
+                                        </button>
+                                        <span id="pdfZoomInfo" class="fw-bold text-muted text-center" style="font-size: 0.75rem;">100%</span>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="pdfZoomInBtn" title="Yakınlaştır">
+                                            <i class="bi bi-zoom-in"></i>
+                                        </button>
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-outline-primary w-100 py-0 mt-1" id="pdfFitHeightBtn" style="font-size: 0.7rem; height: 24px;" title="Sayfayı yüksekliğe sığdır">
+                                        <i class="bi bi-arrows-vertical"></i> Yüksekliğe Sığdır
+                                    </button>
+                                </div>
+                            </div>
 
-                                <input type="radio" class="btn-check" name="pdfDogruSik" id="pdfDogruD" value="D">
-                                <label class="btn btn-sm btn-outline-success px-2 py-1" for="pdfDogruD">D</label>
+                            <!-- Seri Soru Ekleme için Doğru Cevap Seçimi -->
+                            <div class="card border-0 shadow-sm flex-column" id="pdfDogruCevapContainer" style="display:none;">
+                                <div class="card-body p-2 d-flex flex-column gap-1">
+                                    <span class="fw-bold text-center" style="font-size: 0.72rem;"><i class="bi bi-key"></i> Doğru Cevap</span>
+                                    <div class="btn-group-vertical btn-group-sm w-100" role="group" aria-label="Doğru Cevap">
+                                        @foreach (var harf in new[] { "A", "B", "C", "D", "E" })
+                                        {
+                                            <input type="radio" class="btn-check" name="pdfDogruSik" id="pdfDogru@(harf)" value="@harf" @(harf == "A" ? "checked" : "")>
+                                            <label class="btn btn-sm btn-outline-success fw-bold py-0" style="font-size: 0.72rem;" for="pdfDogru@(harf)">@harf</label>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
 
-                                <input type="radio" class="btn-check" name="pdfDogruSik" id="pdfDogruE" value="E">
-                                <label class="btn btn-sm btn-outline-success px-2 py-1" for="pdfDogruE">E</label>
+                            <!-- Seri Soru Ekleme için Zorluk Düzeyi Seçimi -->
+                            <div class="card border-0 shadow-sm flex-column" id="pdfZorlukContainer" style="display:none;">
+                                <div class="card-body p-2 d-flex flex-column gap-1">
+                                    <span class="fw-bold text-center" style="font-size: 0.72rem;"><i class="bi bi-speedometer2 text-warning"></i> Zorluk</span>
+                                    <div class="btn-group-vertical btn-group-sm w-100" role="group" aria-label="Zorluk Seviyesi">
+                                        @foreach (var z in new[] { ("cokKolay", "Çok Kolay"), ("kolay", "Kolay"), ("orta", "Orta"), ("zor", "Zor"), ("cokZor", "Çok Zor") })
+                                        {
+                                            <input type="radio" class="btn-check" name="pdfZorlukSeviye" id="pdfZorluk_@z.Item1" value="@z.Item1" @(z.Item1 == "orta" ? "checked" : "")>
+                                            <label class="btn btn-sm btn-outline-secondary fw-bold py-0" style="font-size: 0.7rem;" for="pdfZorluk_@z.Item1">@z.Item2</label>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- İşlem Butonları -->
+                            <div class="mt-auto d-flex flex-column gap-2 pt-2 border-top">
+                                <!-- Seri Mod Butonu -->
+                                <button type="button" class="btn btn-sm btn-warning fw-bold w-100" id="pdfSeriEkleBtn" style="display:none;">
+                                    <i class="bi bi-plus-circle"></i> Soru Ekle
+                                </button>
+
+                                <!-- Tekli Mod Butonu -->
+                                <button type="button" class="btn btn-sm btn-success fw-bold w-100" id="pdfOnaylaBtn">
+                                    <i class="bi bi-crop"></i> Seçilen Alanı Kırp
+                                </button>
+
+                                <button type="button" class="btn btn-sm btn-secondary w-100" data-bs-dismiss="modal">
+                                    <i class="bi bi-x-circle"></i> Kapat
+                                </button>
                             </div>
                         </div>
-                        
-                        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">
-                            <i class="bi bi-x-circle"></i> Kapat
-                        </button>
-                        
-                        <!-- Tekli Mod Butonu -->
-                        <button type="button" class="btn btn-sm btn-success" id="pdfOnaylaBtn">
-                            <i class="bi bi-crop"></i> Seçilen Alanı Kırp
-                        </button>
-                        
-                        <!-- Seri Mod Butonu -->
-                        <button type="button" class="btn btn-sm btn-warning" id="pdfSeriEkleBtn" style="display:none;">
-                            <i class="bi bi-plus-circle"></i> Soru Ekle
-                        </button>
                     </div>
                 </div>
             </div>
         </div>
     </div>
-    
-    <!-- Ders/Konu/Kazanım Yönetimi Modal -->
+
+    <!-- ============================================
+         DERS / KONU / KAZANIM YÖNETİMİ MODAL
+         ============================================ -->
     <div class="modal fade" id="dersEkleModal" tabindex="-1" aria-labelledby="dersEkleModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-xl">
             <div class="modal-content">
@@ -902,7 +1150,7 @@
                 </div>
                 <div class="modal-body p-4">
                     <div class="row g-4">
-                        <!-- DERSLER Sütunu -->
+                        <!-- DERSLER -->
                         <div class="col-md-4">
                             <div class="card h-100 shadow-sm">
                                 <div class="card-header bg-primary text-white">
@@ -923,7 +1171,7 @@
                                 </div>
                             </div>
                         </div>
-                        <!-- KONULAR Sütunu -->
+                        <!-- KONULAR -->
                         <div class="col-md-4">
                             <div class="card h-100 shadow-sm">
                                 <div class="card-header bg-info text-white">
@@ -937,12 +1185,14 @@
                                 </div>
                                 <div class="card-footer">
                                     <div class="input-group input-group-sm mb-2">
-                    
+                                        <input type="text" id="konuAdiInput" class="form-control" placeholder="Konu adı">
+                                        <button class="btn btn-success" id="konuEkleOnayBtn"><i class="bi bi-plus-lg"></i></button>
+                                    </div>
                                     <button class="btn btn-danger btn-sm w-100" id="konuSilBtn"><i class="bi bi-trash"></i> Seçili Konuyu Sil</button>
                                 </div>
                             </div>
                         </div>
-                        <!-- KAZANIMLAR Sütunu -->
+                        <!-- KAZANIMLAR -->
                         <div class="col-md-4">
                             <div class="card h-100 shadow-sm">
                                 <div class="card-header bg-success text-white">
@@ -971,8 +1221,130 @@
             </div>
         </div>
     </div>
-    
-    <!-- EXPORT SETTINGS MODAL -->
+
+    <!-- ============================================
+         SORU DETAY / ÖNİZLEME TAM EKRAN MODAL
+         ============================================ -->
+    <div class="modal fade" id="soruOnizlemeModal" tabindex="-1" aria-labelledby="soruOnizlemeModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-fullscreen">
+            <div class="modal-content bg-light" style="display: flex; flex-direction: column; height: 100vh;">
+                <!-- MODAL HEADER -->
+                <div class="modal-header bg-dark text-white py-2 px-3 shadow-sm d-flex justify-content-between align-items-center">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <span class="badge bg-primary fs-6 px-3 py-2" id="onizlemeSoruNo">Soru #1</span>
+                        <span class="badge bg-success fs-6 px-3 py-2" id="onizlemeCevap">Cevap: A</span>
+                        <span class="badge px-3 py-2" id="onizlemeZorluk">Zorluk: Orta</span>
+                        <span class="text-white-50 ms-2 small d-none d-md-inline" id="onizlemeToplamSoru"></span>
+                    </div>
+
+                    <!-- Orta Kısım: Önceki / Sonraki Hızlı Butonlar -->
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-outline-light btn-sm px-3 rounded-pill" id="onizlemePrevBtn" onclick="onizlemeOncekiSoru()" title="Önceki Soru (Sol Ok ←)">
+                            <i class="bi bi-chevron-left me-1"></i><span class="d-none d-sm-inline">Önceki</span>
+                        </button>
+                        <select id="onizlemeSoruSecici" class="form-select form-select-sm bg-dark text-white border-secondary rounded-pill" style="width: auto; max-width: 140px; font-weight: bold;" onchange="onizlemeSoruAtla(this.value)">
+                            <!-- Dinamik olarak dolar -->
+                        </select>
+                        <button type="button" class="btn btn-outline-light btn-sm px-3 rounded-pill" id="onizlemeNextBtn" onclick="onizlemeSonrakiSoru()" title="Sonraki Soru (Sağ Ok →)">
+                            <span class="d-none d-sm-inline">Sonraki</span><i class="bi bi-chevron-right ms-1"></i>
+                        </button>
+                    </div>
+
+                    <!-- Sağ Kısım: Düzenle & Kapat -->
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-warning btn-sm" id="onizlemeDuzenleBtn" onclick="onizlemeMevcutSoruyuDuzenle()" title="Bu Soruyu Düzenle">
+                            <i class="bi bi-pencil-square me-1"></i><span class="d-none d-md-inline">Düzenle</span>
+                        </button>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                    </div>
+                </div>
+
+                <!-- BİLGİ / METADATA ŞERİDİ -->
+                <div class="bg-white border-bottom px-3 py-2 d-flex flex-wrap align-items-center gap-2 shadow-sm" style="font-size: 0.9rem;">
+                    <div id="onizlemeDers" class="badge bg-info-subtle text-info border border-info-subtle px-2 py-1"></div>
+                    <div id="onizlemeKonu" class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1"></div>
+                    <div id="onizlemeKazanim" class="badge bg-light text-dark border px-2 py-1"></div>
+                    <div id="onizlemeKaynak" class="badge bg-light text-dark border px-2 py-1"></div>
+                    <div id="onizlemeEtiketler" class="d-inline-flex gap-1 flex-wrap"></div>
+                    <div id="onizlemeCozumLinki" class="ms-auto"></div>
+                </div>
+
+                <!-- MODAL BODY -->
+                <div class="modal-body p-3 p-md-4 overflow-auto flex-grow-1 position-relative" style="background-color: #f8f9fa;">
+                    <!-- Yüzen Sol ve Sağ Büyük Ok Butonları -->
+                    <button type="button" id="onizlemePrevFloatBtn" class="btn btn-dark bg-opacity-75 text-white rounded-circle position-fixed top-50 start-0 translate-middle-y ms-3 shadow-lg d-none d-lg-flex align-items-center justify-content-center border border-light" 
+                            style="width: 50px; height: 50px; z-index: 1055;" onclick="onizlemeOncekiSoru()" title="Önceki Soru (Sol Ok ←)">
+                        <i class="bi bi-chevron-left fs-4"></i>
+                    </button>
+                    <button type="button" id="onizlemeNextFloatBtn" class="btn btn-dark bg-opacity-75 text-white rounded-circle position-fixed top-50 end-0 translate-middle-y me-3 shadow-lg d-none d-lg-flex align-items-center justify-content-center border border-light" 
+                            style="width: 50px; height: 50px; z-index: 1055;" onclick="onizlemeSonrakiSoru()" title="Sonraki Soru (Sağ Ok →)">
+                        <i class="bi bi-chevron-right fs-4"></i>
+                    </button>
+
+                    <div class="container-fluid" style="max-width: 1100px;">
+                        <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white mb-4">
+                            <div class="card-body p-4">
+
+                                <!-- SORU RESMİ -->
+                                <div id="onizlemeResimContainer" class="text-center mb-4 d-none">
+                                    <div class="p-2 border rounded-3 bg-light d-inline-block position-relative shadow-sm" style="max-width: 100%;">
+                                        <img id="onizlemeResim" src="" class="img-fluid rounded" style="max-height: 65vh; object-fit: contain;" alt="Soru Resmi">
+                                        <div class="position-absolute bottom-0 end-0 m-2">
+                                            <a id="onizlemeResimYeniSekme" href="#" target="_blank" class="btn btn-sm btn-light border shadow-sm" title="Tam Boyutta Yeni Sekmede Aç">
+                                                <i class="bi bi-arrows-fullscreen"></i>
+                                            </a>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- SORU METNİ -->
+                                <div id="onizlemeMetinContainer" class="mb-4 p-3 bg-light rounded-3 border d-none">
+                                    <h6 class="text-muted fw-bold mb-2"><i class="bi bi-card-text me-1"></i>Soru Metni:</h6>
+                                    <div id="onizlemeSoruMetni" class="lead text-dark" style="white-space: pre-wrap; font-size: 1.15rem; line-height: 1.6;"></div>
+                                </div>
+
+                                <!-- ŞIKLAR -->
+                                <div id="onizlemeSiklarContainer" class="mb-4 d-none">
+                                    <h6 class="text-muted fw-bold mb-3"><i class="bi bi-ui-radios me-1"></i>Seçenekler:</h6>
+                                    <div class="row g-2" id="onizlemeSiklarListesi">
+                                        <!-- Şık kartları dinamik eklenecek -->
+                                    </div>
+                                </div>
+
+                                <!-- AÇIKLAMA / NOT -->
+                                <div id="onizlemeAciklamaContainer" class="alert alert-secondary border-start border-4 border-info d-none mb-0">
+                                    <h6 class="fw-bold mb-1"><i class="bi bi-info-circle me-1 text-info"></i>Açıklama / Soru Notu:</h6>
+                                    <div id="onizlemeAciklama" class="small mb-0"></div>
+                                </div>
+
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MODAL FOOTER -->
+                <div class="modal-footer bg-white border-top py-2 px-3 d-flex justify-content-between align-items-center">
+                    <div class="small text-muted d-flex align-items-center gap-2">
+                        <i class="bi bi-keyboard fs-5 text-secondary"></i>
+                        <span>Klavyenizdeki <kbd>←</kbd> ve <kbd>→</kbd> ok tuşları ile sorular arasında gezinebilir, <kbd>ESC</kbd> ile kapatabilirsiniz.</span>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="onizlemeOncekiSoru()">
+                            <i class="bi bi-chevron-left me-1"></i> Önceki
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="onizlemeSonrakiSoru()">
+                            Sonraki <i class="bi bi-chevron-right ms-1"></i>
+                        </button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Kapat</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================
+         EXPORT SETTINGS MODAL
+         ============================================ -->
     <div class="modal fade" id="exportSettingsModal" tabindex="-1" aria-labelledby="exportSettingsModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content shadow-lg border-0">
@@ -984,13 +1356,13 @@
                 </div>
                 <div class="modal-body p-4">
                     <form id="exportForm">
-                        <!-- Format Selection -->
+                        <!-- Format -->
                         <div class="mb-3">
                             <label class="form-label fw-bold"><i class="bi bi-filetype-pdf"></i> Çıktı Formatı</label>
                             <div class="d-flex gap-3">
                                 <div class="form-check">
                                     <input class="form-check-input" type="radio" name="exportFormat" id="formatPdf" value="pdf" checked>
-                                    <label class="form-check-label" for="formatPdf">PDF (Önizleme & Yazdır)</label>
+                                    <label class="form-check-label" for="formatPdf">PDF (Önizleme &amp; Yazdır)</label>
                                 </div>
                                 <div class="form-check">
                                     <input class="form-check-input" type="radio" name="exportFormat" id="formatWord" value="word">
@@ -999,18 +1371,18 @@
                             </div>
                         </div>
 
-                        <!-- Question Source -->
+                        <!-- Soru Kaynağı -->
                         <div class="mb-3">
-                            <label class="form-label fw-bold"><i class="bi bi-question-circle"></i> Soru Kaynağı</label>
+                            <label class="form-label fw-bold" for="exportSource"><i class="bi bi-question-circle"></i> Soru Kaynağı</label>
                             <select class="form-select" id="exportSource">
                                 <option value="tum">Tüm Sorular (Listelenen her şey)</option>
                                 <option value="secili">Sadece Seçilen Sorular</option>
                             </select>
                         </div>
 
-                        <!-- Column Count -->
+                        <!-- Sütun Sayısı -->
                         <div class="mb-3">
-                            <label class="form-label fw-bold"><i class="bi bi-columns-gap"></i> Sütun Sayısı</label>
+                            <label class="form-label fw-bold" for="exportColumns"><i class="bi bi-columns-gap"></i> Sütun Sayısı</label>
                             <select class="form-select" id="exportColumns">
                                 <option value="1">1 Sütunlu (Alt alta)</option>
                                 <option value="2" selected>2 Sütunlu (Yaprak Test)</option>
@@ -1018,9 +1390,9 @@
                             </select>
                         </div>
 
-                        <!-- Booklet Count -->
+                        <!-- Kitapçık -->
                         <div class="mb-3">
-                            <label class="form-label fw-bold"><i class="bi bi-journal-album"></i> Kitapçık Türü (Sayısı)</label>
+                            <label class="form-label fw-bold" for="exportGroupCount"><i class="bi bi-journal-album"></i> Kitapçık Türü (Sayısı)</label>
                             <select class="form-select" id="exportGroupCount">
                                 <option value="1" selected>1 (Sadece A Kitapçığı)</option>
                                 <option value="2">2 (A, B Kitapçıkları)</option>
@@ -1028,14 +1400,21 @@
                                 <option value="4">4 (A, B, C, D Kitapçıkları)</option>
                             </select>
                         </div>
-                        
-                        <!-- Optimization Checkbox (Visible only when Booklet Count == 1) -->
+
+                        <!-- Optimizasyon (Yalnızca kitapçık sayısı 1 iken görünür) -->
                         <div class="form-check form-switch mb-3" id="exportOptimizationContainer">
                             <input class="form-check-input" type="checkbox" role="switch" id="exportOptimization">
                             <label class="form-check-label fw-bold" for="exportOptimization">Boyut Optimizasyonu Olsun mu? (Boşlukları en aza indirir)</label>
                         </div>
 
-                        <!-- Header and Footer -->
+                        <!-- Sorular Arası Boşluk (Satır) -->
+                        <div class="mb-3">
+                            <label class="form-label fw-bold" for="exportQuestionSpacing"><i class="bi bi-arrows-expand"></i> Sorular Arası Boşluk (Satır)</label>
+                            <input type="number" class="form-control" id="exportQuestionSpacing" min="0" max="15" value="0" />
+                            <div class="form-text">Sayısal derslerde işlem alanı bırakmak için 0–15 satır arası değer girebilirsiniz.</div>
+                        </div>
+
+                        <!-- Üst / Alt Bilgi -->
                         <div class="mb-3">
                             <label class="form-label fw-bold" for="exportHeader"><i class="bi bi-input-cursor-text"></i> Üst Bilgi (Başlık)</label>
                             <input type="text" class="form-control" id="exportHeader" placeholder="Örn: 1. Dönem 1. Matematik Sınavı">
@@ -1045,9 +1424,9 @@
                             <input type="text" class="form-control" id="exportFooter" placeholder="Örn: Başarılar Dileriz. Süre: 40dk">
                         </div>
 
-                        <!-- Alignment Selection -->
+                        <!-- Hizalama -->
                         <div class="mb-3" id="pdfAlignmentContainer">
-                            <label class="form-label fw-bold"><i class="bi bi-align-start"></i> Soru Hizalaması (Yalnızca PDF)</label>
+                            <label class="form-label fw-bold" for="exportAlignment"><i class="bi bi-align-start"></i> Soru Hizalaması (Yalnızca PDF)</label>
                             <select class="form-select" id="exportAlignment">
                                 <option value="left" selected>Sola Yasla (Sol Sütun hizalı)</option>
                                 <option value="center">Ortala (Soru metnini ve resmi ortala)</option>
@@ -1055,9 +1434,9 @@
                             </select>
                         </div>
 
-                        <!-- Image Width Selection -->
+                        <!-- Resim Genişliği -->
                         <div class="mb-3" id="pdfImageWidthContainer">
-                            <label class="form-label fw-bold"><i class="bi bi-image"></i> Soru Resimlerinin Boyutu (Yalnızca PDF)</label>
+                            <label class="form-label fw-bold" for="exportImageWidth"><i class="bi bi-image"></i> Soru Resimlerinin Boyutu (Yalnızca PDF)</label>
                             <select class="form-select" id="exportImageWidth">
                                 <option value="optimize" selected>Optimize Genişlik (Önerilen - Otomatik Sığdır)</option>
                                 <option value="fit">Sütuna Sığdır (Sütun genişliğini %100 kaplasın)</option>
@@ -1065,13 +1444,13 @@
                             </select>
                         </div>
 
-                        <!-- Answer Key Toggle -->
+                        <!-- Cevap Anahtarı -->
                         <div class="form-check form-switch mb-3">
                             <input class="form-check-input" type="checkbox" role="switch" id="exportAnswerKey" checked>
                             <label class="form-check-label fw-bold" for="exportAnswerKey">Cevap Anahtarı Ekle</label>
                         </div>
-                        
-                        <!-- Layout Toggles -->
+
+                        <!-- Düzen Seçenekleri -->
                         <div class="form-check form-switch mb-2">
                             <input class="form-check-input" type="checkbox" role="switch" id="exportOgrenciBilgi" checked>
                             <label class="form-check-label fw-bold" for="exportOgrenciBilgi">Öğrenci Bilgi Alanı Ekle</label>
@@ -1095,55 +1474,81 @@
             </div>
         </div>
     </div>
-    
+
     <!-- ============================================
          JAVASCRIPT KÜTÜPHANELERİ
          ============================================ -->
-    
+
     <!-- Bootstrap JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    
     <!-- Sortable.js (Drag & Drop) -->
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
-    
     <!-- Cropper.js -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
-    
     <!-- PDF.js -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script>
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     </script>
-    
-    <!-- html2pdf.js -->
+    <!-- PDF Export (html2canvas + jsPDF) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-    
     <!-- html-docx.js -->
     <script src="https://unpkg.com/html-docx-js/dist/html-docx.js"></script>
-    
-    <!-- html2pdf.js for PDF Export -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-    
     <!-- FileSaver.js -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
-    
     <!-- Mammoth.js (Word template to HTML) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
-    
+
+    <!-- Soru Ekle modalındaki anahtarlar -->
+    <script>
+        // Şıklar ayrı mı anahtarı
+        document.getElementById('sikkarAyriMi')?.addEventListener('change', function () {
+            document.querySelectorAll('.sikk-input').forEach(input => {
+                input.disabled = !this.checked;
+                input.placeholder = this.checked ? `${input.id} şıkkı` : 'Şıklar resim içinde';
+            });
+        });
+
+        // Soru metni ayrı mı anahtarı
+        document.getElementById('soruMetniAyriMi')?.addEventListener('change', function () {
+            const textarea = document.getElementById('soruMetniInput');
+            textarea.disabled = !this.checked;
+            textarea.placeholder = this.checked ? 'Soru metnini buraya yazın...' : 'Soru metni resim içinde';
+        });
+    </script>
+
     <!-- ÖZEL JAVASCRIPT DOSYALARI -->
-    
     <script src="~/js/ders-yonetimi.js" asp-append-version="true"></script>
     <script src="~/js/export-handler.js" asp-append-version="true"></script>
     <script src="~/lib/sqljs/sql-wasm.js" asp-append-version="true"></script>
+
     <!-- SHIELD_ENCRYPTION_START: Add password variable and Encryption service -->
     <script>
-        window.USER_DB_PASSWORD = "@ViewData["Sifre"]";
-        window.USER_ROLE = "@Context.Session.GetString("KullaniciTuru")";
+        window.USER_DB_PASSWORD = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(sifre));
+        window.USER_ROLE = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(kullaniciTuru));
     </script>
     <script src="~/js/aes-encryption.js?v=2" asp-append-version="true"></script>
     <!-- SHIELD_ENCRYPTION_END -->
-    <script src="~/js/soru-bankasi.js?v=2" asp-append-version="true"></script>
-    <script src="~/js/client-db-service.js?v=2" asp-append-version="true"></script>
-    
+
+    <script src="~/js/soru-bankasi.js?v=5" asp-append-version="true"></script>
+    <script src="~/js/client-db-service.js?v=5" asp-append-version="true"></script>
+
+    <!-- GLOBAL LOADING OVERLAY -->
+    <div id="globalLoadingOverlay" class="d-none" style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 99999; display: flex; align-items: center; justify-content: center; flex-direction: column; transition: opacity 0.3s ease;">
+        <div class="card border-0 shadow-lg p-4 text-center rounded-4" style="background: rgba(255, 255, 255, 0.98); max-width: 440px; width: 90%;">
+            <div class="mb-3">
+                <div class="spinner-border text-primary" role="status" style="width: 3.5rem; height: 3.5rem; border-width: 0.35rem;">
+                    <span class="visually-hidden">Yükleniyor...</span>
+                </div>
+            </div>
+            <h5 id="globalLoadingTitle" class="fw-bold text-dark mb-2">Lütfen Bekleyin...</h5>
+            <p id="globalLoadingSubtitle" class="text-muted small mb-0">İşleminiz gerçekleştiriliyor, büyük dosyalarda bu işlem birkaç saniye sürebilir.</p>
+            <div class="progress mt-3" style="height: 6px;">
+                <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary" role="progressbar" style="width: 100%"></div>
+            </div>
+        </div>
+    </div>
 </body>
 </html>

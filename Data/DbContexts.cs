@@ -1,9 +1,9 @@
-using Microsoft.EntityFrameworkCore;
+ï»¿using Microsoft.EntityFrameworkCore;
 using mgtest.Models;
 
 namespace mgtest.Data
 {
-    // Server veritabaný context
+    // Server veritabanï¿½ context
     public class ServerDbContext : DbContext
     {
         public ServerDbContext(DbContextOptions<ServerDbContext> options) : base(options)
@@ -25,7 +25,7 @@ namespace mgtest.Data
         {
             base.OnModelCreating(modelBuilder);
 
-            // Ýliþkiler
+            // ï¿½liï¿½kiler
             modelBuilder.Entity<KullaniciBankasi>()
                 .HasOne(kb => kb.Kullanici)
                 .WithMany(k => k.SoruBankalari)
@@ -75,7 +75,7 @@ namespace mgtest.Data
         }
     }
 
-    // SQLite (.mg dosyasý) context
+    // SQLite (.mg dosyasï¿½) context
     public class mgtestDbContext : DbContext
     {
         public mgtestDbContext(DbContextOptions<mgtestDbContext> options) : base(options)
@@ -92,6 +92,13 @@ namespace mgtest.Data
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+
+            modelBuilder.Entity<DosyaMetadata>().ToTable("DosyaMetadata");
+            modelBuilder.Entity<Ders>().ToTable("Ders");
+            modelBuilder.Entity<Konu>().ToTable("Konu");
+            modelBuilder.Entity<Kazanim>().ToTable("Kazanim");
+            modelBuilder.Entity<Soru>().ToTable("Soru");
+            modelBuilder.Entity<BankaAyarlari>().ToTable("BankaAyarlari");
 
             // Foreign keys
             modelBuilder.Entity<Konu>()

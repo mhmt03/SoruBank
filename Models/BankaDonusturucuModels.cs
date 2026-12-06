@@ -9,7 +9,8 @@ namespace mgtest.Models
         public string? KonuTabloAdi { get; set; } = "KONULAR";
 
         // Soru Alanları
-        public string SoruMetniVeyaResmiKolon { get; set; } = "Soru";
+        public string? SoruMetniVeyaResmiKolon { get; set; } = "Soru";
+        public string? SoruResmiKolon { get; set; }
         public string? DogruCevapKolon { get; set; } = "DogruCevap";
         public string? ZorlukKolon { get; set; } = "ZorlukDerecesi";
 
@@ -25,6 +26,14 @@ namespace mgtest.Models
         public string? KonuTabloIdKolon { get; set; } = "konuNo"; // KONULAR tablosundaki eşleşen ID/kodu kolonu
         public string? KonuTabloAdiKolon { get; set; } = "konuAdi"; // KONULAR tablosundaki konu adı kolonu
         public string? VarsayilanDersAdi { get; set; } = "Genel";
+        public string? KaynakKolon { get; set; }
+        public string? SabitKaynak { get; set; }
+
+        // Karşılığı olmayan sütunlar için varsayılan değerler (null ise otomatik tespit)
+        public bool? VarsayilanSoruMetniAyriMi { get; set; }
+        public bool? VarsayilanSiklarAyriMi { get; set; }
+        public string? VarsayilanDogruCevap { get; set; }
+        public string? VarsayilanZorluk { get; set; }
     }
 
     public class BankaDonusturSonuc
@@ -44,6 +53,7 @@ namespace mgtest.Models
         public string TabloAdi { get; set; } = string.Empty;
         public int SatirSayisi { get; set; }
         public List<string> Kolonlar { get; set; } = new List<string>();
+        public Dictionary<string, string> OrnekDegerler { get; set; } = new Dictionary<string, string>();
     }
 
     public class DosyaSemaSonuc

@@ -91,6 +91,30 @@ namespace mgtest.Services
                     {
                         tbl.SatirSayisi = 0;
                     }
+
+                    // İlk satırdan örnek değerler (başlık eşleştirmesini kolaylaştırmak için)
+                    try
+                    {
+                        using var cmdSample = connection.CreateCommand();
+                        cmdSample.CommandText = $"SELECT * FROM \"{tbl.TabloAdi.Replace("\"", "\"\"")}\" LIMIT 1;";
+                        using var rdrSample = await cmdSample.ExecuteReaderAsync();
+                        if (await rdrSample.ReadAsync())
+                        {
+                            for (int i = 0; i < rdrSample.FieldCount; i++)
+                            {
+                                var cName = rdrSample.GetName(i);
+                                var rawVal = rdrSample.IsDBNull(i) ? "" : (rdrSample.GetValue(i)?.ToString() ?? "");
+                                string preview;
+                                if (rawVal.Contains("data:image", StringComparison.OrdinalIgnoreCase) || rawVal.Contains("<img", StringComparison.OrdinalIgnoreCase))
+                                    preview = "[Görsel / HTML]";
+                                else
+                                    preview = HtmlTagRegex.Replace(rawVal, " ").Trim();
+                                if (preview.Length > 60) preview = preview.Substring(0, 60) + "...";
+                                tbl.OrnekDegerler[cName] = preview;
+                            }
+                        }
+                    }
+                    catch { }
                 }
 
                 return new DosyaSemaSonuc
@@ -159,7 +183,7 @@ namespace mgtest.Services
                     if (!tableExists)
                     {
                         sonuc.Basarili = false;
-                        sonuc.Mesaj = $"Yüklenen veritabanı dosyasında '{ayarlar.SoruTabloAdi}' isimli tablo bulunamadı!";
+                        sonuc.Mesaj = $"Yüklediğiniz (kaynak) veritabanı dosyasında '{ayarlar.SoruTabloAdi}' isimli tablo bulunamadı!";
                         return sonuc;
                     }
 
@@ -175,11 +199,13 @@ namespace mgtest.Services
                         }
                     }
 
-                    // Zorunlu Soru Kolonunu doğrula
-                    if (!mevcutKolonlar.Contains(ayarlar.SoruMetniVeyaResmiKolon.Trim()))
+                    // Zorunlu Soru Metni veya Resmi Kolonunu doğrula
+                    var hasMetinCol = !string.IsNullOrWhiteSpace(ayarlar.SoruMetniVeyaResmiKolon) && mevcutKolonlar.Contains(ayarlar.SoruMetniVeyaResmiKolon.Trim());
+                    var hasResimCol = !string.IsNullOrWhiteSpace(ayarlar.SoruResmiKolon) && mevcutKolonlar.Contains(ayarlar.SoruResmiKolon.Trim());
+                    if (!hasMetinCol && !hasResimCol)
                     {
                         sonuc.Basarili = false;
-                        sonuc.Mesaj = $"'{ayarlar.SoruTabloAdi}' tablosunda '{ayarlar.SoruMetniVeyaResmiKolon}' başlıklı kolon bulunamadı!";
+                        sonuc.Mesaj = $"'{ayarlar.SoruTabloAdi}' tablosunda geçerli bir Soru Metni veya Soru Resmi kolonu bulunamadı!";
                         return sonuc;
                     }
 
@@ -226,8 +252,39 @@ namespace mgtest.Services
                             sonuc.ToplamSoruSayisi++;
 
                             // Soru metni / resmi ayıkla
-                            var soruRaw = rdr[ayarlar.SoruMetniVeyaResmiKolon]?.ToString() ?? "";
+                            var soruRaw = hasMetinCol
+                                ? (rdr[ayarlar.SoruMetniVeyaResmiKolon!.Trim()]?.ToString() ?? "")
+                                : "";
                             var (soruMetni, soruResmi, soruMetniAyriMi) = AyiklaMetinVeResim(soruRaw);
+
+                            if (hasResimCol)
+                            {
+                                var resimRawObj = rdr[ayarlar.SoruResmiKolon!.Trim()];
+                                if (resimRawObj is byte[] imgBytes && imgBytes.Length > 0)
+                                {
+                                    soruResmi = "data:image/png;base64," + Convert.ToBase64String(imgBytes);
+                                }
+                                else if (resimRawObj != null && resimRawObj != DBNull.Value)
+                                {
+                                    var resimStr = resimRawObj.ToString()?.Trim() ?? "";
+                                    if (!string.IsNullOrEmpty(resimStr))
+                                    {
+                                        var imgMatch = ImgSrcRegex.Match(resimStr);
+                                        if (imgMatch.Success)
+                                            soruResmi = imgMatch.Groups[1].Value;
+                                        else if (resimStr.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase) || resimStr.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                                            soruResmi = resimStr;
+                                        else
+                                            soruResmi = "data:image/png;base64," + resimStr;
+                                    }
+                                }
+                                soruMetniAyriMi = !string.IsNullOrWhiteSpace(soruMetni) && !string.IsNullOrWhiteSpace(soruResmi);
+                            }
+
+                            if (ayarlar.VarsayilanSoruMetniAyriMi.HasValue)
+                            {
+                                soruMetniAyriMi = ayarlar.VarsayilanSoruMetniAyriMi.Value;
+                            }
 
                             // Şıklar (Varsa)
                             var sikA = OkuKolonMetni(rdr, mevcutKolonlar, ayarlar.SikAKolon);
@@ -236,10 +293,13 @@ namespace mgtest.Services
                             var sikD = OkuKolonMetni(rdr, mevcutKolonlar, ayarlar.SikDKolon);
                             var sikE = OkuKolonMetni(rdr, mevcutKolonlar, ayarlar.SikEKolon);
 
-                            var ayriSikVarMi = !string.IsNullOrWhiteSpace(sikA) || !string.IsNullOrWhiteSpace(sikB);
+                            var ayriSikVarMi = ayarlar.VarsayilanSiklarAyriMi
+                                ?? (!string.IsNullOrWhiteSpace(sikA) || !string.IsNullOrWhiteSpace(sikB));
 
                             // Doğru Cevap
-                            var dogruCevap = "A";
+                            var dogruCevap = !string.IsNullOrWhiteSpace(ayarlar.VarsayilanDogruCevap)
+                                ? NormalizeDogruCevap(ayarlar.VarsayilanDogruCevap)
+                                : "A";
                             if (!string.IsNullOrWhiteSpace(ayarlar.DogruCevapKolon) && mevcutKolonlar.Contains(ayarlar.DogruCevapKolon))
                             {
                                 var dcRaw = rdr[ayarlar.DogruCevapKolon];
@@ -247,7 +307,9 @@ namespace mgtest.Services
                             }
 
                             // Zorluk Derecesi
-                            var zorluk = ZorlukSeviye.orta;
+                            var zorluk = !string.IsNullOrWhiteSpace(ayarlar.VarsayilanZorluk)
+                                ? NormalizeZorluk(ayarlar.VarsayilanZorluk)
+                                : ZorlukSeviye.orta;
                             if (!string.IsNullOrWhiteSpace(ayarlar.ZorlukKolon) && mevcutKolonlar.Contains(ayarlar.ZorlukKolon))
                             {
                                 var zorlukRaw = rdr[ayarlar.ZorlukKolon];
@@ -278,6 +340,14 @@ namespace mgtest.Services
                                 uniqueKonular[konuAdi] = konuId;
                             }
 
+                            var kaynakDeger = OkuKolonMetni(rdr, mevcutKolonlar, ayarlar.KaynakKolon);
+                            if (string.IsNullOrWhiteSpace(kaynakDeger))
+                            {
+                                kaynakDeger = !string.IsNullOrWhiteSpace(ayarlar.SabitKaynak)
+                                    ? ayarlar.SabitKaynak.Trim()
+                                    : (!string.IsNullOrWhiteSpace(ayarlar.BankaAdi) ? ayarlar.BankaAdi : "Yabancı Banka");
+                            }
+
                             var yeniSoru = new Soru
                             {
                                 DersId = 1,
@@ -298,7 +368,7 @@ namespace mgtest.Services
                                 YuklenmeTarihi = DateTime.Now,
                                 TarihOlusturma = DateTime.Now,
                                 Aciklama = "Yabancı bankadan dönüştürüldü",
-                                Kaynak = !string.IsNullOrWhiteSpace(ayarlar.BankaAdi) ? ayarlar.BankaAdi : "Yabancı Banka",
+                                Kaynak = kaynakDeger,
                                 Etiket = "içe-aktarılan"
                             };
 
@@ -321,10 +391,8 @@ namespace mgtest.Services
                     {
                         await destConn.OpenAsync();
 
-                        // SQLCipher Key uygula
-                        var cmdKey = destConn.CreateCommand();
-                        cmdKey.CommandText = $"PRAGMA key='{escapedPassword}'";
-                        await cmdKey.ExecuteNonQueryAsync();
+                        // Şifreleme kaldırıldı, sql.js ile uyumluluk için düz SQLite olarak oluşturuyoruz
+
 
                         var optionsBuilder = new DbContextOptionsBuilder<mgtestDbContext>();
                         optionsBuilder.UseSqlite(destConn);
@@ -398,13 +466,9 @@ namespace mgtest.Services
 
                     SqliteConnection.ClearAllPools();
 
-                    // 5. Dosyayı AES ile şifrele ve nihai .mg formatına dönüştür
-                    var dbBytes = await File.ReadAllBytesAsync(tempMgDbPath);
-                    var key = _encryptionService.GenerateKeyFromPassword(admin.VeriTabanSifresi);
-                    var encryptedBytes = _encryptionService.Encrypt(dbBytes, key);
-
+                    // 5. Dosyayı doğrudan nihai .mg formatına taşıyoruz (Şifreleme iptal edildi)
                     var finalMgPath = Path.Combine(_tempFolder, $"{dosyaId}.mg");
-                    await File.WriteAllBytesAsync(finalMgPath, encryptedBytes);
+                    File.Move(tempMgDbPath, finalMgPath, true);
 
                     // 6. Kullanıcı Bankalarına Kaydet
                     var kullaniciBankasi = new KullaniciBankasi
@@ -458,8 +522,8 @@ namespace mgtest.Services
             {
                 var src = imgMatch.Groups[1].Value.Trim();
                 
-                // HTML etiketlerini ve resmi kaldırarak salt metni bul
-                var htmlWithoutImg = ImgSrcRegex.Replace(rawContent, "");
+                // HTML etiketlerini ve <img> etiketini tamamen kaldırarak salt metni bul
+                var htmlWithoutImg = Regex.Replace(rawContent, @"<img[^>]*>", "", RegexOptions.IgnoreCase);
                 var plainText = HtmlTagRegex.Replace(htmlWithoutImg, " ")
                     .Replace("&nbsp;", " ")
                     .Replace("\r\n", " ")
@@ -497,20 +561,39 @@ namespace mgtest.Services
             if (rawVal == null || rawVal == DBNull.Value) return "A";
 
             var str = rawVal.ToString()?.Trim().ToUpperInvariant() ?? "";
-            return str switch
+            if (string.IsNullOrEmpty(str)) return "A";
+
+            // "1.0" gibi ondalıklı sayı veya "01", "1)", "A)" gibi ekleri temizle
+            if (double.TryParse(str, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var num))
             {
-                "1" => "A",
-                "2" => "B",
-                "3" => "C",
-                "4" => "D",
-                "5" => "E",
-                "6" => "F",
-                "A" => "A",
-                "B" => "B",
-                "C" => "C",
-                "D" => "D",
-                "E" => "E",
-                "F" => "F",
+                var intVal = (int)Math.Round(num);
+                return intVal switch
+                {
+                    1 => "A",
+                    2 => "B",
+                    3 => "C",
+                    4 => "D",
+                    5 => "E",
+                    6 => "F",
+                    _ => "A"
+                };
+            }
+
+            var cleaned = str.TrimEnd('.', ')', ':', ' ').Trim();
+            if (cleaned.Length > 1)
+            {
+                var m = Regex.Match(cleaned, @"\b([A-F]|[1-6])\b");
+                if (m.Success) cleaned = m.Groups[1].Value;
+            }
+
+            return cleaned switch
+            {
+                "1" or "01" or "A" => "A",
+                "2" or "02" or "B" => "B",
+                "3" or "03" or "C" => "C",
+                "4" or "04" or "D" => "D",
+                "5" or "05" or "E" => "E",
+                "6" or "06" or "F" => "F",
                 _ => "A"
             };
         }

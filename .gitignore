@@ -95,4 +95,7 @@ test.js
 
 # Template archive temp files
 wwwroot/templates/*.zip
-wwwroot/templates/unzip_*/
+wwwroot/templates/unzip_*/
+
+# FTP deploy script with credentials
+deploy-ftp.ps1

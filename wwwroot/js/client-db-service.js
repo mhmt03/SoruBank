@@ -1,16 +1,16 @@
 /**
  * İstemci Tabanlı Veritabanı Servisi
  * File System Access API + sql.js
- * (GELİŞTİRME MODU: Şifreleme geçici olarak devredışı bırakıldı)
+ * (GELİÅTİRME MODU: Åifreleme geçici olarak devredışı bırakıldı)
  */
 
 let SQL = null;
 let currentDb = null;
 let fileHandle = null;
 
-let seciliDersId = null;
-let seciliKonuId = null;
-let seciliKazanimId = null;
+var seciliDersId = null;
+var seciliKonuId = null;
+var seciliKazanimId = null;
 
 // Başlangıç: sql.js'yi yükle
 document.addEventListener('DOMContentLoaded', async () => {
@@ -27,7 +27,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 function bindEvents() {
-    document.getElementById('btnSelectDatabase').addEventListener('click', openDatabase);
+    document.getElementById('btnSelectDatabase')?.addEventListener('click', openDatabase);
     
     // SHIELD_ENCRYPTION_START
     const btnAdmin = document.getElementById('btnSelectDatabaseAdmin');
@@ -39,20 +39,20 @@ function bindEvents() {
     }
     // SHIELD_ENCRYPTION_END
 
-    document.getElementById('btnCloseDatabase').addEventListener('click', closeDatabase);
+    document.getElementById('btnCloseDatabase')?.addEventListener('click', closeDatabase);
     document.getElementById('btnCreateNewBank')?.addEventListener('click', createNewDatabase);
 
     // Ders İşlemleri
-    document.getElementById('btnDersEkle').addEventListener('click', addDers);
-    document.getElementById('btnDersSil').addEventListener('click', deleteDers);
+    document.getElementById('btnDersEkle')?.addEventListener('click', addDers);
+    document.getElementById('btnDersSil')?.addEventListener('click', deleteDers);
 
     // Konu İşlemleri
-    document.getElementById('btnKonuEkle').addEventListener('click', addKonu);
-    document.getElementById('btnKonuSil').addEventListener('click', deleteKonu);
+    document.getElementById('btnKonuEkle')?.addEventListener('click', addKonu);
+    document.getElementById('btnKonuSil')?.addEventListener('click', deleteKonu);
 
     // Kazanım İşlemleri
-    document.getElementById('btnKazanimEkle').addEventListener('click', addKazanim);
-    document.getElementById('btnKazanimSil').addEventListener('click', deleteKazanim);
+    document.getElementById('btnKazanimEkle')?.addEventListener('click', addKazanim);
+    document.getElementById('btnKazanimSil')?.addEventListener('click', deleteKazanim);
 
     // Dönüştürücü İşlemi
     const legacyInput = document.getElementById('fileLegacyDb');
@@ -63,7 +63,7 @@ function bindEvents() {
 
 function showAlert(message, type = "info") {
     const box = document.getElementById('alertBox');
-    box.className = lert alert- + type;
+    box.className = 'alert alert-' + type;
     box.innerText = message;
     box.classList.remove('d-none');
     setTimeout(() => box.classList.add('d-none'), 5000);
@@ -73,15 +73,15 @@ function setLoader(show, text = "") {
     const loader = document.getElementById('loadingIndicator');
     const textEl = document.getElementById('loadingText');
     if (show) {
-        textEl.innerText = text;
-        loader.classList.remove('d-none');
+        if (textEl) textEl.innerText = text;
+        loader?.classList.remove('d-none');
     } else {
-        loader.classList.add('d-none');
+        loader?.classList.add('d-none');
     }
 }
 
 // ----------------------------------------------------
-// YENİ BANKA OLUŞTURMA
+// YENİ BANKA OLUÅTURMA
 // ----------------------------------------------------
 
 async function createNewDatabase() {
@@ -113,10 +113,11 @@ async function createNewDatabase() {
         const db = new SQL.Database();
 
         // Temel tabloları kur
-        db.exec(
+        db.exec(`
             CREATE TABLE IF NOT EXISTS Ders (Id INTEGER PRIMARY KEY AUTOINCREMENT, DersAdi TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS Konu (Id INTEGER PRIMARY KEY AUTOINCREMENT, DersId INTEGER NOT NULL, KonuAdi TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS Kazanim (Id INTEGER PRIMARY KEY AUTOINCREMENT, DersId INTEGER NOT NULL, KonuId INTEGER NOT NULL, KazanimAdi TEXT NOT NULL);
+        `
         );
 
         // Kaydet
@@ -145,10 +146,10 @@ async function createNewDatabase() {
                     const arr = await res.arrayBuffer();
                     dataToWrite = new Uint8Array(arr);
                 } else {
-                    console.error("Şifreleme başarısız:", await res.text());
+                    console.error("Åifreleme başarısız:", await res.text());
                     alert("Dosya şifrelenemedi, düz metin (şifresiz) olarak kaydedilecek.");
                 }
-            } catch (e) { console.error("Şifreleme isteği başarısız", e); }
+            } catch (e) { console.error("Åifreleme isteği başarısız", e); }
         }
         // SHIELD_ENCRYPTION_END
         if (newFileHandle) {
@@ -199,7 +200,7 @@ async function createNewDatabase() {
 }
 
 // ----------------------------------------------------
-// VERİTABANI DOSYA İŞLEMLERİ
+// VERİTABANI DOSYA İÅLEMLERİ
 // ----------------------------------------------------
 
 async function openDatabase() {
@@ -225,7 +226,7 @@ async function openDatabase() {
             if (manualPassword) {
                 passwordToUse = manualPassword;
             } else {
-                showAlert("Şifre girilmedi. Dosya açılamadı.", "danger");
+                showAlert("Åifre girilmedi. Dosya açılamadı.", "danger");
                 window.OPEN_WITH_MANUAL_PASSWORD = false;
                 return;
             }
@@ -236,7 +237,7 @@ async function openDatabase() {
                 dbBuffer = await window.CryptoService.decryptFile(rawData, passwordToUse);
                 window.USER_DB_PASSWORD = passwordToUse; // Bu oturum için şifreyi güncelle (Kaydederken de bu kullanılsın)
             } catch (e) {
-                console.error("Şifre çözme hatası:", e);
+                console.error("Åifre çözme hatası:", e);
                 // Otomatik başarısız olduysa el ile şifre soralım (hata vermeden önce)
                 if (!window.OPEN_WITH_MANUAL_PASSWORD) {
                     const manualPassword = prompt("Otomatik şifre çözme başarısız oldu. Lütfen veritabanı şifresini elle girin:");
@@ -256,7 +257,7 @@ async function openDatabase() {
                         return;
                     }
                 } else {
-                    showAlert("Şifre çözülemedi. Girdiğiniz şifre yanlış olabilir.", "danger");
+                    showAlert("Åifre çözülemedi. Girdiğiniz şifre yanlış olabilir.", "danger");
                     window.OPEN_WITH_MANUAL_PASSWORD = false;
                     return;
                 }
@@ -279,10 +280,11 @@ async function openDatabase() {
             currentDb.exec("SELECT 1 FROM Ders LIMIT 1;");
         } catch (e) {
             // Eğer tablo yoksa, veritabanı yapısını oluştur
-            currentDb.exec(
+            currentDb.exec(`
                 CREATE TABLE IF NOT EXISTS Ders (Id INTEGER PRIMARY KEY AUTOINCREMENT, DersAdi TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS Konu (Id INTEGER PRIMARY KEY AUTOINCREMENT, DersId INTEGER NOT NULL, KonuAdi TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS Kazanim (Id INTEGER PRIMARY KEY AUTOINCREMENT, DersId INTEGER NOT NULL, KonuId INTEGER NOT NULL, KazanimAdi TEXT NOT NULL);
+            `
             );
             await saveDatabase();
         }
@@ -340,10 +342,10 @@ async function saveDatabase() {
                     const arr = await res.arrayBuffer();
                     dataToWrite = new Uint8Array(arr);
                 } else {
-                    console.error("Şifreleme başarısız:", await res.text());
+                    console.error("Åifreleme başarısız:", await res.text());
                     alert("Dosya şifrelenemedi, düz metin (şifresiz) olarak kaydedilecek.");
                 }
-            } catch (e) { console.error("Şifreleme isteği başarısız", e); }
+            } catch (e) { console.error("Åifreleme isteği başarısız", e); }
         }
         // SHIELD_ENCRYPTION_END
         const writable = await fileHandle.createWritable();
@@ -379,10 +381,7 @@ function renderList(elementId, items, selectedId, onClickName, nameProp) {
     let html = '';
     items.forEach(item => {
         const isActive = item.Id === selectedId ? 'active' : '';
-        html += <li class="list-group-item list-group-item-action  + isActive +  d-flex justify-content-between align-items-center" 
-                     style="cursor:pointer;" onclick=" + onClickName + ( + item.Id + )">
-                      + item[nameProp] +  <i class="fas fa-chevron-right text-muted"></i>
-                 </li>;
+        html += `<li class="list-group-item list-group-item-action ${isActive} d-flex justify-content-between align-items-center" style="cursor:pointer;" onclick="${onClickName}(${item.Id})">${item[nameProp]} <i class="fas fa-chevron-right text-muted"></i></li>`;
     });
     list.innerHTML = html;
 }
@@ -399,7 +398,7 @@ function queryAsObjects(query, params = []) {
 }
 
 // ----------------------------------------------------
-// DERS İŞLEMLERİ
+// DERS İÅLEMLERİ
 // ----------------------------------------------------
 
 function loadDersler() {
@@ -451,7 +450,7 @@ async function deleteDers() {
 }
 
 // ----------------------------------------------------
-// KONU İŞLEMLERİ
+// KONU İÅLEMLERİ
 // ----------------------------------------------------
 
 function loadKonular() {
@@ -498,7 +497,7 @@ async function deleteKonu() {
 }
 
 // ----------------------------------------------------
-// KAZANIM İŞLEMLERİ
+// KAZANIM İÅLEMLERİ
 // ----------------------------------------------------
 
 function loadKazanimlar() {
@@ -537,7 +536,7 @@ async function deleteKazanim() {
 }
 
 // ----------------------------------------------------
-// DÖNÜŞTÜRÜCÜ (CONVERTER) İŞLEMLERİ
+// DÖNÜÅTÜRÜCÜ (CONVERTER) İÅLEMLERİ
 // ----------------------------------------------------
 
 async function convertLegacyFile(event) {
@@ -568,7 +567,7 @@ async function convertLegacyFile(event) {
             const newFileHandle = await window.showSaveFilePicker({
                 suggestedName: newFileName,
                 types: [{
-                    description: 'Şifresiz Yeni Nesil Veritabanı',
+                    description: 'Åifresiz Yeni Nesil Veritabanı',
                     accept: { 'application/octet-stream': ['.mg'] },
                 }],
             });
@@ -587,7 +586,7 @@ async function convertLegacyFile(event) {
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
         }
-        showAlert("Dönüştürme başarıyla tamamlandı! Şifresiz dosyanızı artık 'Mevcut Veritabanını Aç' diyerek okuyabilir veya DB Browser ile açabilirsiniz.", "success");
+        showAlert("Dönüştürme başarıyla tamamlandı! Åifresiz dosyanızı artık 'Mevcut Veritabanını Aç' diyerek okuyabilir veya DB Browser ile açabilirsiniz.", "success");
 
     } catch (e) {
         console.error("Dönüştürme hatası:", e);
@@ -597,3 +596,7 @@ async function convertLegacyFile(event) {
         event.target.value = ""; // inputu sıfırla
     }
 }
+
+
+
+

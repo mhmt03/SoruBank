@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using mgtest.Data;
 using mgtest.Models;
@@ -347,7 +347,12 @@ namespace mgtest.Services
 #pragma warning restore EF1000
             }
 
-            var sorular = await context.Sorular.OrderBy(s => s.Sira).ToListAsync();
+            var sorular = await context.Sorular
+                .Include(s => s.Ders)
+                .Include(s => s.Konu)
+                .Include(s => s.Kazanim)
+                .OrderBy(s => s.Sira)
+                .ToListAsync();
             await context.Database.CloseConnectionAsync();
             return sorular;
         }

@@ -1,10 +1,8 @@
 /**
  * EXPORT İŞLEMLERİ MODÜLÜ
- * Gelişmiş PDF (Yerel Yazdırma) ve Word (Sunucu OpenXML) çıktıları için servis köprüsü.
- * Açıklamalar ve yorumlar eklenmiştir.
+ * Gelişmiş PDF (A4 Çok Sütunlu Akıllı Yerleşim Motoru) ve Word (Sunucu OpenXML) çıktıları için servis köprüsü.
  */
 
-// Sayfa yüklendiğinde modal nesnesini hazırla
 let exportSettingsModalObj = null;
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -13,19 +11,10 @@ document.addEventListener('DOMContentLoaded', () => {
         exportSettingsModalObj = new bootstrap.Modal(modalEl);
     }
 
-    // Toggle Optimization visibility
-    const groupCountSelect = document.getElementById('exportGroupCount');
+    // Boyut optimizasyonu tüm kitapçık sayılarında kullanılabilir
     const optContainer = document.getElementById('exportOptimizationContainer');
-    if (groupCountSelect && optContainer) {
-        groupCountSelect.addEventListener('change', () => {
-            if (groupCountSelect.value === '1') {
-                optContainer.classList.remove('d-none');
-            } else {
-                optContainer.classList.add('d-none');
-            }
-        });
-        // Initial state
-        if (groupCountSelect.value !== '1') optContainer.classList.add('d-none');
+    if (optContainer) {
+        optContainer.classList.remove('d-none');
     }
 });
 
@@ -34,7 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
  */
 function getSeciliSorular() {
     const checkboxes = document.querySelectorAll('.soru-sec:checked');
-    const indices = Array.from(checkboxes).map(cb => parseInt(cb.getAttribute('data-index')));
+    const indices = Array.from(checkboxes).map(cb => parseInt(cb.getAttribute('data-index'), 10));
     const src = window.sorular || (typeof sorular !== 'undefined' ? sorular : (window.sepetSorular || (typeof sepetSorular !== 'undefined' ? sepetSorular : [])));
     return indices.map(idx => src[idx]).filter(s => s !== undefined);
 }
@@ -49,16 +38,14 @@ function exportModalAc(format = 'pdf') {
         if (modalEl) exportSettingsModalObj = new bootstrap.Modal(modalEl);
     }
 
-    // Arayüzdeki genel başlık ve alt bilgileri al ve modal içine aktar
     const genelBaslik = document.getElementById('pdfBaslik')?.value || '';
     const genelAltBilgi = document.getElementById('pdfAltBilgi')?.value || '';
-    
+
     const headerInput = document.getElementById('exportHeader');
     const footerInput = document.getElementById('exportFooter');
     if (headerInput && genelBaslik) headerInput.value = genelBaslik;
     if (footerInput && genelAltBilgi) footerInput.value = genelAltBilgi;
 
-    // Seçilen formatı radyoda işaretle
     if (format === 'pdf') {
         const pdfRadio = document.getElementById('formatPdf');
         if (pdfRadio) pdfRadio.checked = true;
@@ -67,13 +54,11 @@ function exportModalAc(format = 'pdf') {
         if (wordRadio) wordRadio.checked = true;
     }
 
-    // Seçili soru var ise soru kaynağını otomatik 'secili' yap, yoksa 'tum' yap
     const seciliSayisi = getSeciliSorular().length;
     const sourceSelect = document.getElementById('exportSource');
-    if (sourceSelect) {
+    if (sourceSelect && sourceSelect.options.length > 1) {
         if (seciliSayisi > 0) {
             sourceSelect.value = 'secili';
-            // Option etiketini güncelle
             sourceSelect.options[1].text = `Sadece Seçilen Sorular (${seciliSayisi} Soru)`;
         } else {
             sourceSelect.value = 'tum';
@@ -81,7 +66,7 @@ function exportModalAc(format = 'pdf') {
         }
     }
 
-    exportSettingsModalObj.show();
+    if (exportSettingsModalObj) exportSettingsModalObj.show();
 }
 
 /**
@@ -90,12 +75,12 @@ function exportModalAc(format = 'pdf') {
 async function exportYap() {
     const format = document.querySelector('input[name="exportFormat"]:checked')?.value || 'pdf';
     const kaynak = document.getElementById('exportSource')?.value || 'tum';
-    const sutunSayisi = parseInt(document.getElementById('exportColumns')?.value || '2');
-    const baslik = document.getElementById('exportHeader')?.value || 'SINAV';
-    const altBilgi = document.getElementById('exportFooter')?.value || '';
+    const sutunSayisi = parseInt(document.getElementById('exportColumns')?.value || '2', 10) || 2;
+    const baslik = document.getElementById('exportHeader')?.value?.trim() || 'SINAV';
+    const altBilgi = document.getElementById('exportFooter')?.value?.trim() || '';
     const anahtarli = document.getElementById('exportAnswerKey')?.checked ?? true;
     const detayliCevapAnahtari = document.getElementById('exportDetailKey')?.checked ?? false;
-    const grupSayisi = parseInt(document.getElementById('exportGroupCount')?.value || '1');
+    const grupSayisi = parseInt(document.getElementById('exportGroupCount')?.value || '1', 10) || 1;
     const grupYapilsinMi = grupSayisi > 1;
     const optimizasyonOlsunMu = document.getElementById('exportOptimization')?.checked ?? false;
     const hizalama = document.getElementById('exportAlignment')?.value || 'left';
@@ -103,8 +88,8 @@ async function exportYap() {
     const gosterOgrenciBilgi = document.getElementById('exportOgrenciBilgi')?.checked ?? true;
     const gosterSayfaNo = document.getElementById('exportSayfaNo')?.checked ?? true;
     const gosterUstAltBilgi = document.getElementById('exportUstAltBilgi')?.checked ?? true;
+    const soruBoslukSatir = Math.max(0, Math.min(15, parseInt(document.getElementById('exportQuestionSpacing')?.value || '0', 10) || 0));
 
-    // Soruları kaynağına göre al
     let liste = [];
     if (kaynak === 'secili') {
         liste = getSeciliSorular();
@@ -120,10 +105,8 @@ async function exportYap() {
         }
     }
 
-    // Modalı kapat
     if (exportSettingsModalObj) exportSettingsModalObj.hide();
 
-    // Fisher-Yates Shuffle Algorithm
     function shuffleArray(array) {
         const arr = [...array];
         for (let i = arr.length - 1; i > 0; i--) {
@@ -134,9 +117,23 @@ async function exportYap() {
     }
 
     const harfler = ['A', 'B', 'C', 'D'];
+    const commonOpts = {
+        baslik,
+        altBilgi,
+        sutunSayisi,
+        anahtarli,
+        hizalama,
+        resimBoyutu,
+        detayliCevapAnahtari,
+        optimizasyonOlsunMu,
+        gosterOgrenciBilgi,
+        gosterSayfaNo,
+        gosterUstAltBilgi,
+        soruBoslukSatir
+    };
 
     if (grupYapilsinMi) {
-        let pdfKitapciklar = [];
+        const pdfKitapciklar = [];
         for (let g = 0; g < grupSayisi; g++) {
             const grupLetter = harfler[g];
             const grupBaslik = `${baslik} - ${grupLetter} KİTAPÇIĞI`;
@@ -145,125 +142,773 @@ async function exportYap() {
             if (format === 'pdf') {
                 pdfKitapciklar.push({ sorular: karistirilmisSorular, baslik: grupBaslik });
             } else {
-                await wordSunucuOlustur(karistirilmisSorular, { baslik: grupBaslik, altBilgi, sutunSayisi, anahtarli, detayliCevapAnahtari, gosterOgrenciBilgi, gosterSayfaNo, gosterUstAltBilgi }, grupLetter);
-            }
-
-            // sequential downloads delay to prevent browser blocks
-            if (format === 'word' && g < grupSayisi - 1) {
-                await new Promise(resolve => setTimeout(resolve, 1200));
+                await wordSunucuOlustur(karistirilmisSorular, { ...commonOpts, baslik: grupBaslik }, grupLetter);
+                if (g < grupSayisi - 1) {
+                    await new Promise(resolve => setTimeout(resolve, 900));
+                }
             }
         }
-        
+
         if (format === 'pdf') {
-            pdfYazdir(pdfKitapciklar, { baslik, altBilgi, sutunSayisi, anahtarli, hizalama, resimBoyutu, detayliCevapAnahtari, optimizasyonOlsunMu: false });
+            await pdfYazdir(pdfKitapciklar, commonOpts);
         }
     } else {
         if (format === 'pdf') {
-            pdfYazdir([{ sorular: liste, baslik }], { baslik, altBilgi, sutunSayisi, anahtarli, hizalama, resimBoyutu, detayliCevapAnahtari, optimizasyonOlsunMu, gosterOgrenciBilgi, gosterSayfaNo, gosterUstAltBilgi });
+            await pdfYazdir([{ sorular: liste, baslik }], commonOpts);
         } else {
-            await wordSunucuOlustur(liste, { baslik, altBilgi, sutunSayisi, anahtarli, detayliCevapAnahtari, gosterOgrenciBilgi, gosterSayfaNo, gosterUstAltBilgi });
+            await wordSunucuOlustur(liste, commonOpts);
         }
     }
 }
 
 /**
- * Tarayıcı üzerinden yüksek kaliteli 1, 2 veya 3 sütunlu PDF yazdırma ekranını açar.
+ * HTML metnini güvenli hale getirir
  */
-function pdfYazdir(kitapciklar, options) {
-    const htmlContent = generatePrintHtml(kitapciklar, options);
-    
-    if (typeof showNotification === 'function') {
-        showNotification('PDF yerleşimi hesaplanıyor, lütfen bekleyin...', 'info');
-    }
+function escapeHtml(str) {
+    if (!str) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
 
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'absolute';
-    iframe.style.top = '-9999px';
-    iframe.style.width = '210mm';
-    iframe.style.height = '297mm';
-    document.body.appendChild(iframe);
-
-    window.onPdfLayoutReady = function(containerNode) {
-        if (typeof showNotification === 'function') {
-            showNotification('PDF oluşturuluyor ve indiriliyor...', 'info');
+/**
+ * Bir kapsayıcı içindeki tüm resimlerin yüklenmesini bekler
+ */
+async function waitForImages(rootEl) {
+    const imgs = Array.from(rootEl.querySelectorAll('img'));
+    await Promise.all(imgs.map(img => {
+        if (img.complete && img.naturalHeight > 0) {
+            return img.decode ? img.decode().catch(() => {}) : Promise.resolve();
         }
-        
-        // Klon oluşturarak arka planda html2pdf e veriyoruz
-        const opt = {
-            margin:       0,
-            filename:     `Sinav_Kagidi_${new Date().getTime()}.pdf`,
-            image:        { type: 'jpeg', quality: 0.98 },
-            html2canvas:  { scale: 2, useCORS: true },
-            jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
-        };
-        
-        html2pdf().set(opt).from(containerNode).save().then(() => {
-            document.body.removeChild(iframe);
-            delete window.onPdfLayoutReady;
-            if (typeof showNotification === 'function') {
-                showNotification('PDF başarıyla indirildi!', 'success');
-            }
-        }).catch(err => {
-            console.error('PDF error:', err);
-            document.body.removeChild(iframe);
-            delete window.onPdfLayoutReady;
-            alert('PDF oluşturulurken bir hata oluştu.');
+        return new Promise(resolve => {
+            const done = () => resolve();
+            img.addEventListener('load', done, { once: true });
+            img.addEventListener('error', done, { once: true });
+            setTimeout(done, 4000);
         });
-    };
-
-    iframe.contentWindow.document.open();
-    iframe.contentWindow.document.write(htmlContent);
-    iframe.contentWindow.document.close();
+    }));
 }
 
 /**
- * Sunucuya soru listesini göndererek OpenXML şablonlarından DOCX üretir ve indirir.
+ * A4 Sayfa bazlı, gerçek 1/2/3 sütunlu ve akıllı boyut optimizasyonlu PDF üretici.
+ * Her .pdf-export-page tam 210mm x 297mm boyutunda ölçülür ve sayfa sayfa jsPDF'e basılır.
+ * Bu sayede:
+ *  - Sayfa tepesinde boşluk kalmaz (scrollY kayması sıfırdır)
+ *  - 2 ve 3 sütun CSS'i kaybolmaz
+ *  - Sorular sayfa ortasından bölünmez
  */
-async function wordSunucuOlustur(sorularListesi, options, grupSuffix = "") {
+async function pdfYazdir(kitapciklar, options) {
+    const {
+        baslik,
+        altBilgi,
+        sutunSayisi,
+        anahtarli,
+        hizalama,
+        resimBoyutu,
+        detayliCevapAnahtari,
+        optimizasyonOlsunMu,
+        gosterOgrenciBilgi,
+        gosterSayfaNo,
+        gosterUstAltBilgi,
+        soruBoslukSatir = 0
+    } = options;
+
     if (typeof showNotification === 'function') {
-        showNotification('Word belgesi sunucuda hazırlanıyor...', 'info');
+        showNotification('PDF sayfa ve sütun yerleşimi hesaplanıyor...', 'info');
     }
 
-    // Client modelindeki özellikleri sunucu Soru modeline eşle (Mapping)
-    const mappedSorular = sorularListesi.map(s => {
-        return {
-            id: s.id || 0,
-            soruMetni: s.soruMetni || "",
-            soruResmi: s.soruResmi || null,
-            soruMetniAyriMi: s.soruMetniAyriMi !== undefined ? s.soruMetniAyriMi : true,
-            sikkarAyriMi: s.sikkarAyriMi !== undefined ? s.sikkarAyriMi : true,
-            dogruCevapSikki: s.dogruSik || s.dogruCevapSikki || "A",
-            // Şık metinleri
-            aSikkiMetni: s.siklar ? s.siklar.A : (s.aSikkiMetni || ""),
-            bSikkiMetni: s.siklar ? s.siklar.B : (s.bSikkiMetni || ""),
-            cSikkiMetni: s.siklar ? s.siklar.C : (s.cSikkiMetni || ""),
-            dSikkiMetni: s.siklar ? s.siklar.D : (s.dSikkiMetni || ""),
-            eSikkiMetni: s.siklar ? s.siklar.E : (s.eSikkiMetni || ""),
-            // Şık resimleri
-            aSikkiResmi: s.aSikkiResmi || null,
-            bSikkiResmi: s.bSikkiResmi || null,
-            cSikkiResmi: s.cSikkiResmi || null,
-            dSikkiResmi: s.dSikkiResmi || null,
-            eSikkiResmi: s.eSikkiResmi || null,
-            dersId: parseInt(s.dersId) || 1,
-            konuId: parseInt(s.konuId) || 1,
-            kazanimId: parseInt(s.kazanimId) || 1,
-            Ders: { DersAdi: s.dersAdi || s.ders || "" },
-            Konu: { KonuAdi: s.konuAdi || s.konu || "" },
-            Kazanim: { KazanimAdi: s.kazanimAdi || s.kazanim || "" }
-        };
-    });
+    // 1. Görünmez ama gerçek boyutlu ölçüm ve render sahnesi oluştur (A4 = 794px x 1123px @ 96dpi)
+    const PAGE_W_PX = 794;
+    const PAGE_H_PX = 1123;
+    const PAD_TOP_PX = 28;    // ~7.4mm üst boşluk (tepede gereksiz boşluğu önler)
+    const PAD_BOTTOM_PX = 28; // ~7.4mm alt boşluk
+    const PAD_SIDE_PX = 32;   // ~8.5mm yan boşluk
+    const COL_GAP_PX = sutunSayisi === 3 ? 16 : 22;
+    const EXTRA_LINE_PX = 16;
+    const Q_GAP_PX = (optimizasyonOlsunMu ? 10 : 14) + ((soruBoslukSatir || 0) * EXTRA_LINE_PX);
+
+    const stage = document.createElement('div');
+    stage.id = 'mgtest-pdf-stage';
+    stage.style.cssText = `
+        position: fixed;
+        top: 0;
+        left: -12000px;
+        width: ${PAGE_W_PX}px;
+        background: #ffffff;
+        color: #111827;
+        font-family: Arial, Helvetica, sans-serif;
+        z-index: -9999;
+        box-sizing: border-box;
+    `;
+
+    // Stil kurallarını doğrudan stage içine gömüyoruz ki html2canvas klonladığında asla kaybolmasın
+    const styleEl = document.createElement('style');
+    styleEl.textContent = `
+        #mgtest-pdf-stage, #mgtest-pdf-stage * {
+            box-sizing: border-box;
+        }
+        .pdf-export-page {
+            width: ${PAGE_W_PX}px;
+            height: ${PAGE_H_PX}px;
+            padding: ${PAD_TOP_PX}px ${PAD_SIDE_PX}px ${PAD_BOTTOM_PX}px ${PAD_SIDE_PX}px;
+            background: #ffffff;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            overflow: hidden;
+            position: relative;
+            page-break-after: always;
+        }
+        .pdf-exam-header {
+            border-bottom: 1.5px solid #1f2937;
+            padding-bottom: 5px;
+            margin-bottom: 8px;
+            text-align: center;
+            flex-shrink: 0;
+        }
+        .pdf-exam-title {
+            font-size: 13.5pt;
+            font-weight: 700;
+            margin: 0;
+            color: #111827;
+            letter-spacing: 0.2px;
+            text-transform: uppercase;
+            line-height: 1.2;
+        }
+        .pdf-exam-subtitle {
+            font-size: 8.5pt;
+            color: #4b5563;
+            margin: 2px 0 0 0;
+            line-height: 1.2;
+        }
+        .pdf-running-header {
+            border-bottom: 1px solid #d1d5db;
+            padding-bottom: 3px;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 8pt;
+            color: #4b5563;
+            flex-shrink: 0;
+        }
+        .pdf-student-box {
+            border: 1px solid #374151;
+            border-radius: 3px;
+            padding: 4px 10px;
+            margin-bottom: 8px;
+            font-size: 8.5pt;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #f9fafb;
+            flex-shrink: 0;
+        }
+        .pdf-student-box b {
+            color: #111827;
+        }
+        .pdf-questions-row {
+            flex: 1 1 auto;
+            min-height: 0;
+            width: 100%;
+            display: flex;
+            flex-direction: row;
+            align-items: stretch;
+            gap: ${COL_GAP_PX}px;
+            overflow: hidden;
+        }
+        .pdf-questions-col {
+            flex: 1 1 0;
+            width: 0;
+            min-width: 0;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+            position: relative;
+        }
+        .pdf-questions-col:not(:last-child)::after {
+            content: "";
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            right: -${Math.round(COL_GAP_PX / 2)}px;
+            width: 1px;
+            background: #d1d5db;
+        }
+        .pdf-question-block {
+            width: 100%;
+            margin-bottom: ${Q_GAP_PX}px;
+            padding-bottom: 6px;
+            border-bottom: 1px dashed #e5e7eb;
+            text-align: ${hizalama === 'center' ? 'center' : 'left'};
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .pdf-question-block:last-child {
+            margin-bottom: 0;
+            border-bottom: none;
+        }
+        .pdf-q-header {
+            display: flex;
+            align-items: flex-start;
+            gap: 4px;
+            margin-bottom: 4px;
+            justify-content: ${hizalama === 'center' ? 'center' : 'flex-start'};
+        }
+        .pdf-q-num {
+            font-weight: 700;
+            font-size: 10pt;
+            color: #111827;
+            line-height: 1.35;
+            flex-shrink: 0;
+        }
+        .pdf-q-text {
+            font-size: 9.5pt;
+            line-height: 1.35;
+            color: #111827;
+            text-align: ${hizalama === 'justify' ? 'justify' : (hizalama === 'center' ? 'center' : 'left')};
+            word-break: break-word;
+        }
+        .pdf-q-img-wrap {
+            width: 100%;
+            text-align: ${hizalama === 'center' ? 'center' : 'left'};
+            margin: 2px 0;
+            line-height: 0;
+        }
+        .pdf-q-img {
+            display: inline-block;
+            border-radius: 2px;
+            object-fit: contain;
+            ${resimBoyutu === 'fit'
+                ? 'width: 100%; max-width: 100%; height: auto;'
+                : (resimBoyutu === 'original'
+                    ? 'max-width: 100%; height: auto;'
+                    : 'max-width: 100%; max-height: 250px; width: auto; height: auto;')}
+        }
+        .pdf-choices {
+            margin-top: 4px;
+            padding-left: 10px;
+            text-align: left;
+            display: ${hizalama === 'center' ? 'inline-block' : 'block'};
+        }
+        .pdf-choice-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 4px;
+            margin-bottom: 2px;
+            font-size: 9pt;
+            line-height: 1.3;
+        }
+        .pdf-choice-letter {
+            font-weight: 700;
+            min-width: 15px;
+        }
+        .pdf-page-footer {
+            border-top: 1px solid #d1d5db;
+            padding-top: 4px;
+            margin-top: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 8pt;
+            color: #6b7280;
+            flex-shrink: 0;
+        }
+        .pdf-answer-grid {
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            gap: 6px;
+            margin-top: 10px;
+        }
+        .pdf-answer-cell {
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            padding: 5px 2px;
+            text-align: center;
+            background: #f8fafc;
+        }
+        .pdf-answer-cell .num {
+            display: block;
+            font-size: 7.5pt;
+            color: #64748b;
+        }
+        .pdf-answer-cell .ans {
+            font-weight: 700;
+            font-size: 10.5pt;
+            color: #0f172a;
+        }
+    `;
+    stage.appendChild(styleEl);
+
+    const poolEl = document.createElement('div');
+    const usableWidthPx = PAGE_W_PX - PAD_SIDE_PX * 2;
+    const colWidthPx = Math.floor((usableWidthPx - (sutunSayisi - 1) * COL_GAP_PX) / sutunSayisi);
+    poolEl.style.cssText = `width: ${colWidthPx}px; position: absolute; top: 0; left: -5000px; visibility: hidden;`;
+    stage.appendChild(poolEl);
+
+    const pagesHolder = document.createElement('div');
+    stage.appendChild(pagesHolder);
+    document.body.appendChild(stage);
+
+    function createPageDom(bookletTitle, pageNumInBooklet) {
+        const page = document.createElement('div');
+        page.className = 'pdf-export-page';
+
+        if (pageNumInBooklet === 1) {
+            if (gosterUstAltBilgi) {
+                const hdr = document.createElement('div');
+                hdr.className = 'pdf-exam-header';
+                hdr.innerHTML = `
+                    <h1 class="pdf-exam-title">${escapeHtml(bookletTitle)}</h1>
+                    ${altBilgi ? `<p class="pdf-exam-subtitle">${escapeHtml(altBilgi)}</p>` : ''}
+                `;
+                page.appendChild(hdr);
+            }
+            if (gosterOgrenciBilgi) {
+                const stu = document.createElement('div');
+                stu.className = 'pdf-student-box';
+                stu.innerHTML = `
+                    <div><b>Adı Soyadı:</b> ___________________________</div>
+                    <div><b>Sınıf / Şube:</b> ____________</div>
+                    <div><b>No:</b> __________</div>
+                `;
+                page.appendChild(stu);
+            }
+        } else if (gosterUstAltBilgi) {
+            const runHdr = document.createElement('div');
+            runHdr.className = 'pdf-running-header';
+            runHdr.innerHTML = `
+                <span>${escapeHtml(bookletTitle)}</span>
+                <span>${altBilgi ? escapeHtml(altBilgi) : ''}</span>
+            `;
+            page.appendChild(runHdr);
+        }
+
+        const row = document.createElement('div');
+        row.className = 'pdf-questions-row';
+        for (let c = 0; c < sutunSayisi; c++) {
+            const col = document.createElement('div');
+            col.className = 'pdf-questions-col';
+            row.appendChild(col);
+        }
+        page.appendChild(row);
+
+        if (gosterSayfaNo || (gosterUstAltBilgi && altBilgi)) {
+            const ftr = document.createElement('div');
+            ftr.className = 'pdf-page-footer';
+            ftr.innerHTML = `
+                <span>${gosterUstAltBilgi && altBilgi ? escapeHtml(altBilgi) : ''}</span>
+                <span class="pdf-page-no-label">${gosterSayfaNo ? `Sayfa ${pageNumInBooklet}` : ''}</span>
+            `;
+            page.appendChild(ftr);
+        }
+
+        return page;
+    }
+
+    function buildQuestionElement(s) {
+        const block = document.createElement('div');
+        block.className = 'pdf-question-block';
+
+        const hasSeparateText = s.soruMetniAyriMi && s.soruMetni && s.soruMetni.trim().length > 0;
+        const hdr = document.createElement('div');
+        hdr.className = 'pdf-q-header';
+        hdr.innerHTML = `
+            <span class="pdf-q-num"></span>
+            ${hasSeparateText ? `<div class="pdf-q-text">${s.soruMetni}</div>` : ''}
+        `;
+        block.appendChild(hdr);
+
+        if (s.soruResmi) {
+            const imgWrap = document.createElement('div');
+            imgWrap.className = 'pdf-q-img-wrap';
+            const img = document.createElement('img');
+            img.className = 'pdf-q-img';
+            img.src = s.soruResmi;
+            imgWrap.appendChild(img);
+            block.appendChild(imgWrap);
+        }
+
+        if (s.sikkarAyriMi) {
+            const choicesHtml = ['A', 'B', 'C', 'D', 'E'].map(h => {
+                const val = s.siklar ? s.siklar[h] : (s[`${h.toLowerCase()}SikkiMetni`] || '');
+                if (!val) return '';
+                return `
+                    <div class="pdf-choice-item">
+                        <span class="pdf-choice-letter">${h})</span>
+                        <span>${val}</span>
+                    </div>
+                `;
+            }).join('');
+            if (choicesHtml.trim()) {
+                const ch = document.createElement('div');
+                ch.className = 'pdf-choices';
+                ch.innerHTML = choicesHtml;
+                block.appendChild(ch);
+            }
+        }
+
+        return block;
+    }
+
+    try {
+        for (let bIdx = 0; bIdx < kitapciklar.length; bIdx++) {
+            const kitapcik = kitapciklar[bIdx];
+            poolEl.innerHTML = '';
+
+            const items = kitapcik.sorular.map((s, idx) => {
+                const el = buildQuestionElement(s);
+                poolEl.appendChild(el);
+                return { el, soru: s, origIdx: idx, height: 0 };
+            });
+
+            // Tüm soru görsellerinin gerçek boyutlarıyla yüklenmesini bekle
+            await waitForImages(poolEl);
+
+            // İlk sayfayı oluşturup sütun yüksekliğini gerçek DOM'dan ölç
+            let pageNum = 1;
+            let currentPage = createPageDom(kitapcik.baslik, pageNum);
+            pagesHolder.appendChild(currentPage);
+            let currentCols = Array.from(currentPage.querySelectorAll('.pdf-questions-col'));
+            let colMaxH = currentCols[0].clientHeight;
+
+            // Sütun yüksekliğinden bile uzun olan tekil soruları otomatik sığdır
+            items.forEach(item => {
+                let h = item.el.offsetHeight;
+                if (h > colMaxH - 6) {
+                    const img = item.el.querySelector('.pdf-q-img');
+                    if (img) {
+                        const nonImgH = h - img.offsetHeight;
+                        const targetImgH = Math.max(80, colMaxH - nonImgH - 12);
+                        img.style.maxHeight = `${targetImgH}px`;
+                        img.style.width = 'auto';
+                    }
+                }
+                item.height = item.el.offsetHeight;
+            });
+
+            const placedOrder = [];
+            let colIdx = 0;
+            let usedH = 0;
+
+            if (optimizasyonOlsunMu) {
+                // Akıllı Sütun Paketleme (Best-Fit + Esnek Görsel Ölçekleme)
+                const remaining = [...items];
+
+                while (remaining.length > 0) {
+                    colMaxH = currentCols[colIdx].clientHeight;
+                    const availH = colMaxH - usedH - (usedH > 0 ? Q_GAP_PX : 0);
+
+                    let chosenIdx = -1;
+
+                    if (usedH === 0) {
+                        // Boş sütuna en iyi oturan (veya sıradaki) soruyu seç
+                        chosenIdx = 0;
+                        if (remaining[0].height > colMaxH) {
+                            const img = remaining[0].el.querySelector('.pdf-q-img');
+                            if (img) {
+                                img.style.maxHeight = `${Math.max(80, colMaxH - 40)}px`;
+                                remaining[0].height = remaining[0].el.offsetHeight;
+                            }
+                        }
+                    } else {
+                        // 1. Doğrudan sığanlar içinde boşluğu en iyi dolduranı (Best-Fit) bul
+                        let bestDiff = Infinity;
+                        remaining.forEach((cand, idx) => {
+                            if (cand.height <= availH) {
+                                const diff = availH - cand.height;
+                                if (diff < bestDiff) {
+                                    bestDiff = diff;
+                                    chosenIdx = idx;
+                                }
+                            }
+                        });
+
+                        // 2. Doğrudan sığan yoksa ama sütunda anlamlı boşluk varsa (%22'ye kadar görsel küçülterek sığdır)
+                        if (chosenIdx === -1 && availH >= 115) {
+                            let bestScaleIdx = -1;
+                            let smallestOverflow = Infinity;
+                            remaining.forEach((cand, idx) => {
+                                const img = cand.el.querySelector('.pdf-q-img');
+                                if (img && cand.height > availH && cand.height <= availH * 1.25) {
+                                    const overflow = cand.height - availH;
+                                    if (overflow < smallestOverflow) {
+                                        smallestOverflow = overflow;
+                                        bestScaleIdx = idx;
+                                    }
+                                }
+                            });
+
+                            if (bestScaleIdx !== -1) {
+                                const cand = remaining[bestScaleIdx];
+                                const img = cand.el.querySelector('.pdf-q-img');
+                                const nonImgH = cand.height - img.offsetHeight;
+                                const newImgH = Math.max(75, availH - nonImgH - 6);
+                                img.style.maxHeight = `${newImgH}px`;
+                                img.style.width = 'auto';
+                                cand.height = cand.el.offsetHeight;
+                                if (cand.height <= availH + 2) {
+                                    chosenIdx = bestScaleIdx;
+                                }
+                            }
+                        }
+                    }
+
+                    if (chosenIdx !== -1) {
+                        const picked = remaining.splice(chosenIdx, 1)[0];
+                        currentCols[colIdx].appendChild(picked.el);
+                        const actualH = picked.el.offsetHeight;
+                        usedH += (usedH > 0 ? Q_GAP_PX : 0) + actualH;
+                        placedOrder.push(picked);
+                    } else {
+                        // Bu sütun doldu, sonraki sütuna / sayfaya geç
+                        colIdx++;
+                        usedH = 0;
+                        if (colIdx >= sutunSayisi) {
+                            pageNum++;
+                            currentPage = createPageDom(kitapcik.baslik, pageNum);
+                            pagesHolder.appendChild(currentPage);
+                            currentCols = Array.from(currentPage.querySelectorAll('.pdf-questions-col'));
+                            colIdx = 0;
+                        }
+                    }
+                }
+            } else {
+                // Sıralı Yerleşim (Sütun taşmasını gerçek yüksekliğe göre kontrol eder)
+                for (let i = 0; i < items.length; i++) {
+                    const item = items[i];
+                    colMaxH = currentCols[colIdx].clientHeight;
+                    const neededH = (usedH > 0 ? Q_GAP_PX : 0) + item.height;
+
+                    if (usedH > 0 && usedH + neededH > colMaxH) {
+                        colIdx++;
+                        usedH = 0;
+                        if (colIdx >= sutunSayisi) {
+                            pageNum++;
+                            currentPage = createPageDom(kitapcik.baslik, pageNum);
+                            pagesHolder.appendChild(currentPage);
+                            currentCols = Array.from(currentPage.querySelectorAll('.pdf-questions-col'));
+                            colIdx = 0;
+                            colMaxH = currentCols[0].clientHeight;
+                        }
+                    }
+
+                    if (item.height > colMaxH) {
+                        const img = item.el.querySelector('.pdf-q-img');
+                        if (img) {
+                            img.style.maxHeight = `${Math.max(80, colMaxH - 40)}px`;
+                        }
+                    }
+
+                    currentCols[colIdx].appendChild(item.el);
+                    usedH += (usedH > 0 ? Q_GAP_PX : 0) + item.el.offsetHeight;
+                    placedOrder.push(item);
+                }
+            }
+
+            // Yerleşim sırasına göre soru numaralarını 1..N olarak yaz
+            placedOrder.forEach((item, idx) => {
+                const numEl = item.el.querySelector('.pdf-q-num');
+                if (numEl) numEl.textContent = `${idx + 1}.`;
+            });
+
+            // Sütun içi dengeli dağılım: ek satır boşluğu istenmediyse 2+ soru olan sütunlarda dikey boşluğu dengeli paylaştır
+            if (!soruBoslukSatir) {
+                const allColsInBooklet = Array.from(pagesHolder.querySelectorAll('.pdf-questions-col'));
+                allColsInBooklet.forEach(col => {
+                    const children = col.querySelectorAll('.pdf-question-block');
+                    if (children.length >= 2) {
+                        let sumH = 0;
+                        children.forEach(ch => { sumH += ch.offsetHeight; });
+                        if (sumH >= col.clientHeight * 0.55) {
+                            col.style.justifyContent = 'space-between';
+                            children.forEach(ch => { ch.style.marginBottom = '0'; });
+                        }
+                    }
+                });
+            }
+
+            // Cevap Anahtarı Sayfası (placedOrder sırasına göre!)
+            if (anahtarli && placedOrder.length > 0) {
+                pageNum++;
+                const ansPage = document.createElement('div');
+                ansPage.className = 'pdf-export-page';
+
+                let ansBodyHtml = '';
+                if (detayliCevapAnahtari) {
+                    const rows = placedOrder.map((item, idx) => {
+                        const s = item.soru;
+                        const dogru = s.dogruSik || s.dogruCevapSikki || 'A';
+                        const ders = s.dersAdi || s.ders || '';
+                        const konu = s.konuAdi || s.konu || '';
+                        const kaz = s.kazanimAdi || s.kazanim || '';
+                        const meta = [
+                            ders ? `Ders: ${escapeHtml(ders)}` : '',
+                            konu ? `Konu: ${escapeHtml(konu)}` : '',
+                            kaz ? `Kazanım: ${escapeHtml(kaz)}` : ''
+                        ].filter(Boolean).join(' | ');
+                        return `
+                            <div style="display:flex; justify-content:space-between; padding:4px 8px; border-bottom:1px dashed #e2e8f0; font-size:9pt;">
+                                <span><b>${idx + 1}. ${escapeHtml(dogru)}</b></span>
+                                <span style="color:#475569;">${meta}</span>
+                            </div>
+                        `;
+                    }).join('');
+                    ansBodyHtml = `<div style="flex:1; overflow:hidden; margin-top:8px;">${rows}</div>`;
+                } else {
+                    const cells = placedOrder.map((item, idx) => {
+                        const dogru = item.soru.dogruSik || item.soru.dogruCevapSikki || 'A';
+                        return `
+                            <div class="pdf-answer-cell">
+                                <span class="num">${idx + 1}</span>
+                                <span class="ans">${escapeHtml(dogru)}</span>
+                            </div>
+                        `;
+                    }).join('');
+                    ansBodyHtml = `<div style="flex:1;"><div class="pdf-answer-grid">${cells}</div></div>`;
+                }
+
+                ansPage.innerHTML = `
+                    <div class="pdf-exam-header">
+                        <h1 class="pdf-exam-title">${escapeHtml(kitapcik.baslik)}</h1>
+                        <p class="pdf-exam-subtitle">CEVAP ANAHTARI</p>
+                    </div>
+                    ${ansBodyHtml}
+                    <div class="pdf-page-footer">
+                        <span>${altBilgi ? escapeHtml(altBilgi) : ''}</span>
+                        <span>${gosterSayfaNo ? `Sayfa ${pageNum}` : ''}</span>
+                    </div>
+                `;
+                pagesHolder.appendChild(ansPage);
+            }
+        }
+
+        poolEl.remove();
+
+        if (typeof showNotification === 'function') {
+            showNotification('PDF sayfaları yüksek çözünürlükte işleniyor...', 'info');
+        }
+
+        const pageElements = Array.from(pagesHolder.querySelectorAll('.pdf-export-page'));
+        pageElements.forEach((el, idx) => el.setAttribute('data-pdf-page', String(idx)));
+
+        const JsPdfCtor = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
+        const html2canvasFn = window.html2canvas;
+
+        if (!JsPdfCtor || typeof html2canvasFn !== 'function') {
+            throw new Error('PDF kütüphanesi (jsPDF / html2canvas) yüklenemedi.');
+        }
+
+        const pdf = new JsPdfCtor({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+
+        // Her sayfayı kendi izole (0, 0) koordinatında yakalayıp A4 (210x297mm) olarak ekle
+        for (let p = 0; p < pageElements.length; p++) {
+            const pageEl = pageElements[p];
+            if (p > 0) {
+                pdf.addPage('a4', 'portrait');
+            }
+
+            const canvas = await html2canvasFn(pageEl, {
+                scale: 2,
+                useCORS: true,
+                backgroundColor: '#ffffff',
+                logging: false,
+                scrollX: 0,
+                scrollY: 0,
+                x: 0,
+                y: 0,
+                width: PAGE_W_PX,
+                height: PAGE_H_PX,
+                windowWidth: PAGE_W_PX,
+                windowHeight: PAGE_H_PX,
+                onclone: (clonedDoc) => {
+                    const clonedStage = clonedDoc.getElementById('mgtest-pdf-stage');
+                    if (clonedStage) {
+                        clonedStage.style.position = 'fixed';
+                        clonedStage.style.left = '0px';
+                        clonedStage.style.top = '0px';
+                        clonedStage.style.zIndex = '99999';
+                    }
+                    const clonedPages = clonedDoc.querySelectorAll('#mgtest-pdf-stage .pdf-export-page');
+                    clonedPages.forEach(cp => {
+                        if (cp.getAttribute('data-pdf-page') !== String(p)) {
+                            cp.style.display = 'none';
+                        }
+                    });
+                }
+            });
+
+            const imgData = canvas.toDataURL('image/jpeg', 0.96);
+            pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297);
+        }
+
+        const safeFileName = `${baslik.replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ_-]/g, '_')}_${sutunSayisi}Sutun_${new Date().getTime()}.pdf`;
+        pdf.save(safeFileName);
+
+        if (typeof showNotification === 'function') {
+            showNotification('PDF başarıyla oluşturuldu ve indirildi!', 'success');
+        }
+    } catch (err) {
+        console.error('PDF oluşturma hatası:', err);
+        alert('PDF oluşturulurken bir hata oluştu: ' + (err.message || err));
+    } finally {
+        stage.remove();
+    }
+}
+
+/**
+ * Sunucuya soru listesini göndererek OpenXML üzerinden DOCX üretir ve indirir.
+ */
+async function wordSunucuOlustur(sorularListesi, options, grupSuffix = '') {
+    if (typeof showNotification === 'function') {
+        showNotification('Word belgesi hazırlanıyor...', 'info');
+    }
+
+    const mappedSorular = sorularListesi.map(s => ({
+        id: parseInt(s.id, 10) || 0,
+        soruMetni: s.soruMetni || '',
+        soruResmi: s.soruResmi || null,
+        soruMetniAyriMi: s.soruMetniAyriMi !== undefined ? s.soruMetniAyriMi : true,
+        sikkarAyriMi: s.sikkarAyriMi !== undefined ? s.sikkarAyriMi : true,
+        dogruCevapSikki: String(s.dogruSik || s.dogruCevapSikki || 'A').trim().substring(0, 1) || 'A',
+        aSikkiMetni: s.siklar ? s.siklar.A : (s.aSikkiMetni || ''),
+        bSikkiMetni: s.siklar ? s.siklar.B : (s.bSikkiMetni || ''),
+        cSikkiMetni: s.siklar ? s.siklar.C : (s.cSikkiMetni || ''),
+        dSikkiMetni: s.siklar ? s.siklar.D : (s.dSikkiMetni || ''),
+        eSikkiMetni: s.siklar ? s.siklar.E : (s.eSikkiMetni || ''),
+        aSikkiResmi: s.aSikkiResmi || null,
+        bSikkiResmi: s.bSikkiResmi || null,
+        cSikkiResmi: s.cSikkiResmi || null,
+        dSikkiResmi: s.dSikkiResmi || null,
+        eSikkiResmi: s.eSikkiResmi || null,
+        zorlukSeviye: s.zorlukSeviye || 'orta',
+        kaynak: s.kaynak || '',
+        dersId: parseInt(s.dersId, 10) || 1,
+        konuId: parseInt(s.konuId, 10) || 1,
+        kazanimId: parseInt(s.kazanimId, 10) || 1,
+        Ders: { DersAdi: s.dersAdi || s.ders || '' },
+        Konu: { KonuAdi: s.konuAdi || s.konu || '' },
+        Kazanim: { KazanimAdi: s.kazanimAdi || s.kazanim || '' }
+    }));
 
     const payload = {
         Sorular: mappedSorular,
         Type: 'docx',
         SutunSayisi: options.sutunSayisi,
         Baslik: options.baslik,
+        AltBilgi: options.altBilgi || '',
         AnahtarEkle: options.anahtarli,
         DetayliCevapAnahtari: options.detayliCevapAnahtari,
         GosterOgrenciBilgi: options.gosterOgrenciBilgi,
         GosterSayfaNo: options.gosterSayfaNo,
-        GosterUstAltBilgi: options.gosterUstAltBilgi
+        GosterUstAltBilgi: options.gosterUstAltBilgi,
+        Hizalama: options.hizalama || 'left',
+        ResimBoyutu: options.resimBoyutu || 'optimize',
+        OptimizasyonOlsunMu: !!options.optimizasyonOlsunMu,
+        SoruBoslukSatir: options.soruBoslukSatir || 0
     };
 
     try {
@@ -276,14 +921,14 @@ async function wordSunucuOlustur(sorularListesi, options, grupSuffix = "") {
         });
 
         if (!response.ok) {
-            throw new Error(`Sunucu Hatası: ${response.statusText}`);
+            const errText = await response.text().catch(() => '');
+            throw new Error(`Sunucu Hatası (${response.status}): ${errText || response.statusText}`);
         }
 
-        // Binary blob olarak al ve dosya olarak indir
         const blob = await response.blob();
-        const grupEki = grupSuffix ? `_Grup_${grupSuffix}` : "";
+        const grupEki = grupSuffix ? `_Grup_${grupSuffix}` : '';
         const fileName = `Sinav_${options.sutunSayisi}Sutun${grupEki}_${new Date().getTime()}.docx`;
-        
+
         if (typeof saveAs === 'function') {
             saveAs(blob, fileName);
         } else {
@@ -304,483 +949,5 @@ async function wordSunucuOlustur(sorularListesi, options, grupSuffix = "") {
     }
 }
 
-/**
- * Yazdırma ve PDF için tamamen duyarlı ve profesyonel HTML yapısını oluşturur.
- * A4 sayfaları bazında çalışan, sütun taşmalarını ve sayfa-sayfa akışını kontrol eden algoritma içerir.
- */
-function generatePrintHtml(kitapciklar, options) {
-    const { baslik, altBilgi, sutunSayisi, anahtarli, hizalama, resimBoyutu, detayliCevapAnahtari, optimizasyonOlsunMu, gosterOgrenciBilgi, gosterSayfaNo, gosterUstAltBilgi } = options;
-
-    let poolHtml = '';
-    kitapciklar.forEach((kitapcik, bIdx) => {
-        kitapcik.sorular.forEach((s, i) => {
-            let questionTextHtml = (s.soruMetniAyriMi && s.soruMetni) ? `<div class="question-text">${s.soruMetni}</div>` : '';
-            let questionImageHtml = s.soruResmi ? `<div class="question-img-wrapper"><img src="${s.soruResmi}" class="question-img" /></div>` : '';
-            
-            let choicesHtml = '';
-            if (s.sikkarAyriMi) {
-                choicesHtml = `
-                    <div class="choices-container">
-                        ${['A', 'B', 'C', 'D', 'E'].map(h => {
-                            const val = s.siklar ? s.siklar[h] : (s[`${h.toLowerCase()}SikkiMetni`] || '');
-                            if (!val) return '';
-                            return `
-                                <div class="choice-item">
-                                    <span class="choice-letter">${h})</span>
-                                    <span class="choice-text">${val}</span>
-                                </div>
-                            `;
-                        }).join('')}
-                    </div>
-                `;
-            }
-
-            poolHtml += `
-                <div class="question-block" data-booklet="${bIdx}" data-qid="${s.id || i}">
-                    <div class="question-header">
-                        <span class="question-number"></span>
-                        ${questionTextHtml}
-                    </div>
-                    ${questionImageHtml}
-                    ${choicesHtml}
-                </div>
-            `;
-        });
-    });
-
-    return `
-<!DOCTYPE html>
-<html lang="tr">
-<head>
-    <meta charset="UTF-8">
-    <title>${baslik}</title>
-    <style>
-        @page {
-            size: A4;
-            margin: 0; /* Sayfa dışı boşluğu sıfırlayıp sayfa içi padding ile yöneteceğiz */
-        }
-        body {
-            font-family: 'Arial', sans-serif;
-            color: #333;
-            margin: 0;
-            padding: 0;
-            background-color: #f0f0f0;
-        }
-        
-        /* Sayfa yapısı */
-        .page {
-            width: 210mm;
-            height: 297mm;
-            padding: 15mm 12mm;
-            box-sizing: border-box;
-            page-break-after: always;
-            break-after: page;
-            position: relative;
-            background-color: #fff;
-            margin: 10px auto;
-            box-shadow: 0 0 10px rgba(0,0,0,0.1);
-        }
-        
-        .exam-header {
-            border-bottom: 2px double #333;
-            padding-bottom: 8px;
-            margin-bottom: 15px;
-            text-align: center;
-        }
-        .exam-title {
-            font-size: 15pt;
-            font-weight: bold;
-            margin: 0 0 4px 0;
-            text-transform: uppercase;
-        }
-        .exam-subtitle {
-            font-size: 9.5pt;
-            color: #555;
-            margin: 0;
-        }
-        .student-info-box {
-            border: 1px solid #333;
-            padding: 6px 10px;
-            margin-bottom: 15px;
-            font-size: 8.5pt;
-            display: flex;
-            justify-content: space-between;
-        }
-        .info-field {
-            font-weight: bold;
-        }
-        
-        /* Sayfa içi sütun yerleşimi (Explicit Columns) */
-        .questions-row {
-            display: flex;
-            height: calc(100% - 15px); /* Header minus */
-            gap: 24px;
-        }
-        .questions-col {
-            flex: 1;
-            width: 0; /* Important to keep flex equal */
-            display: flex;
-            flex-direction: column;
-        }
-        
-        .question-block {
-            margin-bottom: 20px;
-            padding-bottom: 10px;
-            border-bottom: 1px dashed #e0e0e0;
-            text-align: ${hizalama === 'center' ? 'center' : 'left'};
-        }
-        .question-header {
-            display: flex;
-            align-items: flex-start;
-            margin-bottom: 6px;
-            justify-content: ${hizalama === 'center' ? 'center' : 'flex-start'};
-        }
-        .question-number {
-            font-weight: bold;
-            font-size: 10.5pt;
-            margin-right: 5px;
-            color: #000;
-        }
-        .question-text {
-            font-size: 10pt;
-            font-weight: 500;
-            text-align: ${hizalama === 'justify' ? 'justify' : (hizalama === 'center' ? 'center' : 'left')};
-        }
-        .question-img-wrapper {
-            text-align: ${hizalama === 'center' ? 'center' : 'left'};
-            margin: 6px 0;
-            max-width: 100%;
-        }
-        .question-img {
-            border-radius: 4px;
-            object-fit: contain;
-            ${resimBoyutu === 'fit' ? 'width: 100%; height: auto; max-height: none;' : 
-              (resimBoyutu === 'original' ? 'max-width: none; max-height: none; width: auto; height: auto;' : 
-              'max-width: 100%; max-height: 220px; height: auto;')}
-        }
-        .choices-container {
-            margin-top: 6px;
-            padding-left: 12px;
-            text-align: left; /* Seçenekler okuma kolaylığı için her zaman sola yaslanır */
-            display: ${hizalama === 'center' ? 'inline-block' : 'block'};
-        }
-        .choice-item {
-            margin-bottom: 3px;
-            display: flex;
-            align-items: flex-start;
-        }
-        .choice-letter {
-            font-weight: bold;
-            margin-right: 5px;
-            min-width: 16px;
-        }
-        .choice-text {
-            font-size: 9pt;
-        }
-        
-        /* Cevap Anahtarı */
-        .answer-key-section {
-            padding: 20px;
-            border-top: 2px solid #333;
-            margin-top: 30px;
-        }
-        .section-title {
-            font-size: 13pt;
-            font-weight: bold;
-            text-align: center;
-            margin-bottom: 12px;
-        }
-        .answer-grid {
-            display: grid;
-            grid-template-columns: repeat(10, 1fr);
-            gap: 8px;
-            max-width: 600px;
-            margin: 0 auto;
-        }
-        .answer-item {
-            border: 1px solid #ccc;
-            padding: 6px;
-            text-align: center;
-            border-radius: 4px;
-            background-color: #fcfcfc;
-        }
-        .q-num {
-            display: block;
-            font-size: 7.5pt;
-            color: #777;
-            margin-bottom: 2px;
-        }
-        .q-ans {
-            font-weight: bold;
-            font-size: 11pt;
-            color: #222;
-        }
-        
-        @media print {
-            body {
-                background: none;
-                color: #000;
-            }
-            .page {
-                margin: 0;
-                box-shadow: none;
-                page-break-after: always;
-                break-after: page;
-            }
-            .no-print {
-                display: none;
-            }
-        }
-    </style>
-</head>
-<body>
-
-    <!-- Ham soru listesi (Havuz) - İlk başta gizli olacak ve ölçüm için kullanılacak -->
-    <!-- Havuz genişliği sütun genişliğine eşitlenerek resim yükseklikleri doğru hesaplanacak -->
-    <div id="pool" style="display: block; position: absolute; top: -9999px; left: -9999px; width: calc((186mm - ((${sutunSayisi} - 1) * 24px)) / ${sutunSayisi});">
-        ${poolHtml}
-    </div>
-
-    <!-- Dinamik A4 sayfalarının yerleşeceği ana konteyner -->
-    <div id="pages-container"></div>
-
-    <script>
-        const sutunSayisi = ${sutunSayisi};
-        const optimizasyonOlsunMu = ${optimizasyonOlsunMu ? 'true' : 'false'};
-        const gosterOgrenciBilgi = ${gosterOgrenciBilgi ? 'true' : 'false'};
-        const gosterSayfaNo = ${gosterSayfaNo ? 'true' : 'false'};
-        const gosterUstAltBilgi = ${gosterUstAltBilgi ? 'true' : 'false'};
-
-        // Sayfa yerleşim motoru
-        window.onload = function() {
-            const pool = document.getElementById('pool');
-            const container = document.getElementById('pages-container');
-            
-            // Generate pages for each booklet
-            const kitapciklar = ${JSON.stringify(kitapciklar.map(k => ({ baslik: k.baslik, sorular: k.sorular.map(s => ({ dogruSik: s.dogruSik || s.dogruCevapSikki || 'A', dersAdi: s.dersAdi || s.ders || '', konuAdi: s.konuAdi || s.konu || '', kazanimAdi: s.kazanimAdi || s.kazanim || '' })) })))};
-            
-            kitapciklar.forEach((kitapcik, bIdx) => {
-                let bookletPageCount = 0;
-                let pageNumInBooklet = 1;
-                
-                let questions = Array.from(pool.querySelectorAll('.question-block[data-booklet="' + bIdx + '"]'));
-                
-                let currentPage = createPageStructure(kitapcik.baslik, pageNumInBooklet);
-                let currentCols = Array.from(currentPage.querySelectorAll('.questions-col'));
-                container.appendChild(currentPage);
-                bookletPageCount++;
-                
-                if (optimizasyonOlsunMu) {
-                    // Optimizasyon Algoritması
-                    let colIdx = 0;
-                    let currentHeightSum = 0;
-                    
-                    while (questions.length > 0) {
-                        // Dinamik olarak tam o anki sütunun içerik alanının (questions-row) yüksekliğini al
-                        let limit = currentCols[colIdx].parentElement.clientHeight;
-                        let remainingSpace = limit - currentHeightSum;
-                        
-                        let selectedQIndex = -1;
-                        if (currentHeightSum === 0) {
-                            let maxH = -1;
-                            questions.forEach((q, idx) => {
-                                let h = q.offsetHeight + 20; // 20px gap/margin
-                                if (h > maxH && h <= remainingSpace) { maxH = h; selectedQIndex = idx; }
-                            });
-                            // Eğer hiçbiri sığmıyorsa mecbur en kısa olanı veya ilk bulduğumuzu alalım
-                            if (selectedQIndex === -1) {
-                                let minH = Infinity;
-                                questions.forEach((q, idx) => {
-                                    let h = q.offsetHeight + 20;
-                                    if (h < minH) { minH = h; selectedQIndex = idx; }
-                                });
-                            }
-                        } else {
-                            // En iyi dolduran (kalan boşluğa en yakın ama onu aşmayan) soruyu bul
-                            let bestDiff = Infinity;
-                            questions.forEach((q, idx) => {
-                                let h = q.offsetHeight + 20;
-                                if (h <= remainingSpace) {
-                                    let diff = remainingSpace - h;
-                                    if (diff < bestDiff) { bestDiff = diff; selectedQIndex = idx; }
-                                }
-                            });
-                        }
-                        
-                        if (selectedQIndex !== -1) {
-                            let q = questions[selectedQIndex];
-                            currentCols[colIdx].appendChild(q);
-                            currentHeightSum += q.offsetHeight + 20;
-                            questions.splice(selectedQIndex, 1);
-                        } else {
-                            // Sığacak soru kalmadıysa yandaki sütuna geç
-                            colIdx++;
-                            currentHeightSum = 0;
-                            if (colIdx >= sutunSayisi) {
-                                pageNumInBooklet++;
-                                currentPage = createPageStructure(kitapcik.baslik, pageNumInBooklet);
-                                currentCols = Array.from(currentPage.querySelectorAll('.questions-col'));
-                                container.appendChild(currentPage);
-                                bookletPageCount++;
-                                colIdx = 0;
-                            }
-                        }
-                    }
-                } else {
-                    // Normal Sıralı Ekleme
-                    let colIdx = 0;
-                    let currentHeightSum = 0;
-                    
-                    questions.forEach((q) => {
-                        let qHeight = q.offsetHeight + 20; // gap
-                        let limit = currentCols[colIdx].parentElement.clientHeight;
-                        
-                        if (currentHeightSum > 0 && currentHeightSum + qHeight > limit) {
-                            colIdx++;
-                            currentHeightSum = 0;
-                            if (colIdx >= sutunSayisi) {
-                                pageNumInBooklet++;
-                                currentPage = createPageStructure(kitapcik.baslik, pageNumInBooklet);
-                                currentCols = Array.from(currentPage.querySelectorAll('.questions-col'));
-                                container.appendChild(currentPage);
-                                bookletPageCount++;
-                                colIdx = 0;
-                            }
-                        }
-                        
-                        // Fallback: If it's a huge question that doesn't even fit an empty column, it will just overflow, but we place it anyway
-                        currentCols[colIdx].appendChild(q);
-                        currentHeightSum += qHeight;
-                    });
-                }
-                
-                // Cevap Anahtarı Sayfası (Eğer istenmişse, Kitapçık bazlı olarak)
-                if (${anahtarli ? 'true' : 'false'}) {
-                    const answerPage = document.createElement('div');
-                    answerPage.className = 'page';
-                    
-                    let answerContentHtml = '';
-                    if (${detayliCevapAnahtari ? 'true' : 'false'}) {
-                        const questionsData = kitapcik.sorular.map((s, idx) => {
-                            let info = (idx + 1) + '. ' + s.dogruSik;
-                            if (s.dersAdi) info += ' | Ders: ' + s.dersAdi;
-                            if (s.konuAdi) info += ' | Konu: ' + s.konuAdi;
-                            if (s.kazanimAdi) info += ' | Kazanım: ' + s.kazanimAdi;
-                            return info;
-                        });
-                        
-                        answerContentHtml = '<div class="answer-key-section" style="border-top: none; margin-top: 0;">' +
-                            '<div style="font-size: 11pt; line-height: 1.8; text-align: left; max-width: 600px; margin: 0 auto;">' +
-                            questionsData.map(item => '<div style="margin-bottom: 6px; border-bottom: 1px dashed #eee; padding-bottom: 4px;">' + item + '</div>').join('') +
-                            '</div></div>';
-                    } else {
-                        answerContentHtml = '<div class="answer-key-section"><div class="answer-grid">' +
-                            kitapcik.sorular.map((s, idx) => {
-                                return '<div class="answer-item"><span class="q-num">' + (idx + 1) + '</span><span class="q-ans">' + s.dogruSik + '</span></div>';
-                            }).join('') + '</div></div>';
-                    }
-
-                    answerPage.innerHTML = '<div class="exam-header"><h1 class="exam-title">' + kitapcik.baslik + '</h1><p class="exam-subtitle">CEVAP ANAHTARI</p></div>' + answerContentHtml;
-                    container.appendChild(answerPage);
-                    bookletPageCount++;
-                }
-
-                // Ensure even number of pages for this booklet if there are multiple booklets
-                if (kitapciklar.length > 1 && bookletPageCount % 2 !== 0) {
-                    const emptyPage = document.createElement('div');
-                    emptyPage.className = 'page';
-                    emptyPage.innerHTML = '<div style="display:flex; justify-content:center; align-items:center; height:100%;"><h1 style="color: #ccc; font-weight: 300;">BOŞ SAYFA</h1></div>';
-                    container.appendChild(emptyPage);
-                }
-            });
-
-            // Kitapçık bazlı olarak sayfalardaki soruları sırayla numaralandır (Optimizasyon veya karıştırma sonrası)
-            for (let bIdx = 0; bIdx < kitapciklar.length; bIdx++) {
-                // Sadece bu kitapçığa ait, .page içindeki soruları seç (Cevap anahtarı hariç)
-                const pages = Array.from(container.querySelectorAll('.page'));
-                let globalQIndex = 1;
-                pages.forEach(page => {
-                    const qBlocks = Array.from(page.querySelectorAll('.question-block[data-booklet="' + bIdx + '"]'));
-                    qBlocks.forEach(q => {
-                        const numSpan = q.querySelector('.question-number');
-                        if (numSpan) {
-                            numSpan.textContent = globalQIndex + '.';
-                        }
-                        globalQIndex++;
-                    });
-                });
-            }
-
-            // Havuzu temizle
-            pool.remove();
-
-            // Yazdırma ekranını otomatik tetikle veya PDF callback çağır
-            setTimeout(() => {
-                if (window.parent && typeof window.parent.onPdfLayoutReady === 'function') {
-                    window.parent.onPdfLayoutReady(document.getElementById('pages-container'));
-                } else {
-                    window.focus();
-                    window.print();
-                }
-            }, 300);
-        };
-
-        // Yeni bir sayfa şablonu oluşturur
-        function createPageStructure(baslik, num) {
-            const pageDiv = document.createElement('div');
-            pageDiv.className = 'page';
-            
-            let headerHtml = '';
-            
-            if (num === 1) {
-                // Header ve öğrenci kutusu sadece 1. sayfada gösterilir
-                let examHeader = gosterUstAltBilgi ? \`
-                    <div class="exam-header">
-                        <h1 class="exam-title">\${baslik}</h1>
-                        \${'${altBilgi}' ? \`<p class="exam-subtitle">${altBilgi}</p>\` : ''}
-                    </div>
-                \` : '';
-                
-                let studentInfo = gosterOgrenciBilgi ? \`
-                    <div class="student-info-box">
-                        <div><span class="info-field">Adı Soyadı:</span> ___________________________</div>
-                        <div><span class="info-field">Sınıfı / Şubesi:</span> ____________</div>
-                        <div><span class="info-field">Numarası:</span> __________</div>
-                    </div>
-                \` : '';
-                
-                headerHtml = examHeader + studentInfo;
-            } else {
-                // Diğer sayfalarda minimal üst başlık
-                if (gosterUstAltBilgi || gosterSayfaNo) {
-                    headerHtml = \`
-                        <div class="exam-header" style="margin-bottom: 10px; padding-bottom: 4px;">
-                            <span style="font-size: 8.5pt; color: #666; float: left;">\${gosterUstAltBilgi ? baslik : ''}</span>
-                            <span style="font-size: 8.5pt; color: #666; float: right;">\${gosterSayfaNo ? 'Sayfa ' + num : ''}</span>
-                            <div style="clear: both;"></div>
-                        </div>
-                    \`;
-                }
-            }
-            
-            // Create columns based on sutunSayisi
-            let colsHtml = '';
-            for(let i = 0; i < ${sutunSayisi}; i++) {
-                colsHtml += '<div class="questions-col"></div>';
-            }
-            
-            pageDiv.innerHTML = \`
-                \${headerHtml}
-                <div class="questions-row">\${colsHtml}</div>
-            \`;
-            return pageDiv;
-        }
-    </script>
-</body>
-</html>
-    `;
-}
-
-// Global olarak erişilebilir yap
 window.exportModalAc = exportModalAc;
 window.exportYap = exportYap;

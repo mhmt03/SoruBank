@@ -462,6 +462,8 @@ namespace mgtest.Controllers
 
         // POST: /Admin/SemaAnalizEt
         [HttpPost]
+        [DisableRequestSizeLimit]
+        [RequestFormLimits(MultipartBodyLengthLimit = 1024L * 1024L * 1024L * 2L)]
         public async Task<IActionResult> SemaAnalizEt(IFormFile dosya)
         {
             var kullaniciId = GetKullaniciId();
@@ -478,6 +480,8 @@ namespace mgtest.Controllers
 
         // POST: /Admin/BankaDonustur
         [HttpPost]
+        [DisableRequestSizeLimit]
+        [RequestFormLimits(MultipartBodyLengthLimit = 1024L * 1024L * 1024L * 2L)]
         public async Task<IActionResult> BankaDonustur(IFormFile dosya, [FromForm] BankaDonusturmeAyarlari ayarlar)
         {
             var kullaniciId = GetKullaniciId();

@@ -9,7 +9,30 @@ var builder = WebApplication.CreateBuilder(args);
 SQLitePCL.Batteries_V2.Init();
 
 // Add services to the container.
-builder.Services.AddControllersWithViews();
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("ExpoClient", policy =>
+        policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod());
+});
+
+builder.Services.AddControllersWithViews()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+    });
+
+// Büyük dosya yüklemeleri için Kestrel ve FormOptions sınırlarını genişlet (2 GB)
+builder.WebHost.ConfigureKestrel(serverOptions =>
+{
+    serverOptions.Limits.MaxRequestBodySize = null; // Sınırsız
+});
+
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
+{
+    options.ValueLengthLimit = int.MaxValue;
+    options.MultipartBodyLengthLimit = 1024L * 1024L * 1024L * 2L; // 2 GB
+    options.MultipartHeadersLengthLimit = int.MaxValue;
+});
 
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
@@ -88,9 +111,12 @@ else
 }
 
 // app.UseHttpsRedirection(); // Disabled for development
+app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.UseRouting();
+
+app.UseCors("ExpoClient");
 
 app.UseSession();
 
@@ -100,7 +126,8 @@ app.Use(async (context, next) =>
     var path = context.Request.Path.Value ?? "";
     // Ignore static files, favicon, etc.
     if (!path.StartsWith("/css") && !path.StartsWith("/js") && !path.StartsWith("/lib") && 
-        !path.StartsWith("/favicon") && !path.StartsWith("/img") && !path.EndsWith(".js") && !path.EndsWith(".css"))
+        !path.StartsWith("/_expo") && !path.StartsWith("/assets") &&
+        !path.StartsWith("/favicon") && !path.StartsWith("/img") && !path.EndsWith(".js") && !path.EndsWith(".css") && !path.EndsWith(".ttf"))
     {
         var logService = context.RequestServices.GetService<IFileLogService>();
         if (logService != null)
