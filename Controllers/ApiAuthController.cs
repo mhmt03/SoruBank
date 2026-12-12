@@ -143,7 +143,10 @@ namespace mgtest.Controllers
             email = k.Email,
             kullaniciTuru = k.KullaniciTuru.ToString(),
             veriTabanSifresi = k.VeriTabanSifresi,
-            sonKullanmaTarihi = k.SonKullanmaTarihi.ToString("yyyy-MM-dd")
+            sonKullanmaTarihi = k.SonKullanmaTarihi.ToString("yyyy-MM-dd"),
+            soruBankasiYetkisi = k.SoruBankasiYetkisi,
+            optikTasarimYetkisi = k.OptikTasarimYetkisi,
+            optikOkumaYetkisi = k.OptikOkumaYetkisi
         };
     }
 }

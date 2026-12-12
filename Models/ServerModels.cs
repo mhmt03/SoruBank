@@ -1,9 +1,9 @@
-using System.ComponentModel.DataAnnotations;
+ï»¿using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace mgtest.Models
 {
-    // Kullanýcý türü enum
+    // Kullanï¿½cï¿½ tï¿½rï¿½ enum
     public enum KullaniciTuru
     {
         user,
@@ -11,19 +11,19 @@ namespace mgtest.Models
         kisitliUser
     }
 
-    // Kullanýcý bilgileri - Server DB'de
+    // Kullanï¿½cï¿½ bilgileri - Server DB'de
     public class Kullanici
     {
         [Key]
         public int Id { get; set; }
 
-        [Required(ErrorMessage = "Kullanýcý adý zorunludur")]
+        [Required(ErrorMessage = "Kullanï¿½cï¿½ adï¿½ zorunludur")]
         [StringLength(50)]
         public string KullaniciAdi { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "Þifre zorunludur")]
+        [Required(ErrorMessage = "ï¿½ifre zorunludur")]
         [StringLength(255)]
-        public string Sifre { get; set; } = string.Empty; // Hash'lenmiþ
+        public string Sifre { get; set; } = string.Empty; // Hash'lenmiï¿½
 
         [Required]
         [StringLength(100)]
@@ -51,23 +51,27 @@ namespace mgtest.Models
         [Required]
         public KullaniciTuru KullaniciTuru { get; set; } = KullaniciTuru.kisitliUser;
 
-        // Kullanýcýnýn oluþturduðu soru bankalarý
+        public bool SoruBankasiYetkisi { get; set; } = true;
+        public bool OptikTasarimYetkisi { get; set; } = true;
+        public bool OptikOkumaYetkisi { get; set; } = true;
+
+        // Kullanï¿½cï¿½nï¿½n oluï¿½turduï¿½u soru bankalarï¿½
         public virtual ICollection<KullaniciBankasi> SoruBankalari { get; set; } = new List<KullaniciBankasi>();
 
-        // Kullanýcýnýn ders çalýþmalarý
+        // Kullanï¿½cï¿½nï¿½n ders ï¿½alï¿½ï¿½malarï¿½
         public virtual ICollection<UserDers> UserDersleri { get; set; } = new List<UserDers>();
 
-        // Kullanýcýnýn konu çalýþmalarý
+        // Kullanï¿½cï¿½nï¿½n konu ï¿½alï¿½ï¿½malarï¿½
         public virtual ICollection<UserKonu> UserKonulari { get; set; } = new List<UserKonu>();
 
-        // Kullanýcýnýn kazaným çalýþmalarý
+        // Kullanï¿½cï¿½nï¿½n kazanï¿½m ï¿½alï¿½ï¿½malarï¿½
         public virtual ICollection<UserKazanim> UserKazanimlari { get; set; } = new List<UserKazanim>();
 
-        // Üretilen dosyalar
+        // ï¿½retilen dosyalar
         public virtual ICollection<UserUretim> UserUretimleri { get; set; } = new List<UserUretim>();
     }
 
-    // Kullanýcý - Ders iliþkisi
+    // Kullanï¿½cï¿½ - Ders iliï¿½kisi
     public class UserDers
     {
         [Key]
@@ -86,7 +90,7 @@ namespace mgtest.Models
         public DateTime? EklemeTarihi { get; set; } = DateTime.Now;
     }
 
-    // Kullanýcý - Konu iliþkisi
+    // Kullanï¿½cï¿½ - Konu iliï¿½kisi
     public class UserKonu
     {
         [Key]
@@ -108,7 +112,7 @@ namespace mgtest.Models
         public DateTime EklemeTarihi { get; set; } = DateTime.Now;
     }
 
-    // Kullanýcý - Kazaným iliþkisi
+    // Kullanï¿½cï¿½ - Kazanï¿½m iliï¿½kisi
     public class UserKazanim
     {
         [Key]
@@ -133,7 +137,7 @@ namespace mgtest.Models
         public DateTime EklemeTarihi { get; set; } = DateTime.Now;
     }
 
-    // Üretilen dosyalar (Word, PDF, vb.)
+    // ï¿½retilen dosyalar (Word, PDF, vb.)
     public class UserUretim
     {
         [Key]
@@ -153,10 +157,10 @@ namespace mgtest.Models
 
         [Required]
         [StringLength(500)]
-        public string Anahtar { get; set; } = string.Empty; // Soru seçimi anahtar
+        public string Anahtar { get; set; } = string.Empty; // Soru seï¿½imi anahtar
     }
 
-    // Kullanýcýnýn soru bankasý kayýtlarý - Server DB'de
+    // Kullanï¿½cï¿½nï¿½n soru bankasï¿½ kayï¿½tlarï¿½ - Server DB'de
     public class KullaniciBankasi
     {
         [Key]
@@ -172,7 +176,7 @@ namespace mgtest.Models
         [StringLength(255)]
         public string BankaAdi { get; set; } = string.Empty;
 
-        // Dosya benzersiz tanýmlayýcý (GUID)
+        // Dosya benzersiz tanï¿½mlayï¿½cï¿½ (GUID)
         [Required]
         [StringLength(100)]
         public string DosyaId { get; set; } = Guid.NewGuid().ToString();
@@ -181,7 +185,7 @@ namespace mgtest.Models
 
         public DateTime? SonDuzenleme { get; set; }
 
-        // Dosya özet bilgileri
+        // Dosya ï¿½zet bilgileri
         public int ToplamSoruSayisi { get; set; } = 0;
 
         [StringLength(500)]

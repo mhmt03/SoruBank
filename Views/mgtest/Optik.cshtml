@@ -1,0 +1,214 @@
+@{
+    ViewData["Title"] = "Optik Form Tasarla, Oluştur ve Okut";
+    var kullaniciId = ViewBag.KullaniciId ?? 0;
+}
+
+<div class="container-fluid py-3" style="max-width: 1200px;">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <h4 class="mb-0 fw-bold text-primary"><i class="bi bi-ui-checks-grid"></i> Optik Form Merkezi</h4>
+            <small class="text-muted">Form Tasarla, PDF/Yazdırılabilir Form Oluştur ve Taranmış Formları Oku (TXT Çıktı)</small>
+        </div>
+        <div class="btn-group shadow-sm" role="group" id="optikModeTabs">
+            <button type="button" class="btn btn-primary active" data-mode="design">
+                <i class="bi bi-pencil-square"></i> Form Tasarla
+            </button>
+            <button type="button" class="btn btn-outline-primary" data-mode="generate">
+                <i class="bi bi-printer"></i> Form Oluştur
+            </button>
+            <button type="button" class="btn btn-outline-primary" data-mode="scan">
+                <i class="bi bi-upc-scan"></i> Form Okut
+            </button>
+        </div>
+    </div>
+
+    <input type="hidden" id="optikKullaniciId" value="@kullaniciId" />
+
+    <!-- 1. FORM TASARLA -->
+    <div id="panelDesign" class="optik-panel">
+        <div class="row g-3">
+            <div class="col-lg-7">
+                <div class="card shadow-sm border-0 mb-3">
+                    <div class="card-body">
+                        <h6 class="fw-bold text-dark mb-2">Hazır Şablonlar</h6>
+                        <div class="d-flex flex-wrap gap-2 mb-3">
+                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="optikApplyPreset('quiz')">Quiz (20 Soru)</button>
+                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="optikApplyPreset('tyt')">TYT (120 Soru)</button>
+                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="optikApplyPreset('ayt')">AYT (160 Soru)</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="optikApplyPreset('custom')">Özel Form</button>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Şablon Adı</label>
+                                <input type="text" id="optikAd" class="form-control form-control-sm" value="Kısa Quiz (20 Soru)" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold">Kağıt Boyutu</label>
+                                <select id="optikKagit" class="form-select form-select-sm">
+                                    <option value="A4" selected>A4 Tam</option>
+                                    <option value="A5">A5</option>
+                                    <option value="A4_YARIM">Yarım A4</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold">Şık / Baloncuk</label>
+                                <div class="d-flex gap-1">
+                                    <select id="optikSecenek" class="form-select form-select-sm">
+                                        <option value="4">4 Şık</option>
+                                        <option value="5" selected>5 Şık</option>
+                                    </select>
+                                    <select id="optikBaloncuk" class="form-select form-select-sm">
+                                        <option value="kucuk">Küçük</option>
+                                        <option value="orta" selected>Orta</option>
+                                        <option value="buyuk">Büyük</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+
+                        <h6 class="fw-bold text-dark mt-3 mb-2">Form Üst Alanları</h6>
+                        <div id="optikAlanlarContainer" class="list-group list-group-flush border rounded mb-3"></div>
+
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="fw-bold text-dark mb-0">Soru Bölümleri (<span id="optikToplamSoruLbl">20</span> Soru)</h6>
+                            <button type="button" class="btn btn-sm btn-outline-success" onclick="optikAddBolum()">
+                                <i class="bi bi-plus-circle"></i> Bölüm Ekle
+                            </button>
+                        </div>
+                        <div id="optikBolumlerContainer" class="d-flex flex-column gap-2 mb-3"></div>
+
+                        <button type="button" class="btn btn-primary w-100 fw-bold" id="optikSaveTplBtn" onclick="optikSaveTemplate()">
+                            <i class="bi bi-save"></i> Şablonu Veritabanına Kaydet
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-5">
+                <div class="card shadow-sm border-0">
+                    <div class="card-body">
+                        <h6 class="fw-bold text-dark mb-2">Kayıtlı Şablonlar (DB)</h6>
+                        <div id="optikSavedList" class="list-group small">
+                            <div class="text-muted py-3 text-center">Yükleniyor...</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. FORM OLUŞTUR -->
+    <div id="panelGenerate" class="optik-panel d-none">
+        <div class="card shadow-sm border-0">
+            <div class="card-body">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div>
+                        <h6 class="fw-bold mb-1" id="genTitle">Aktif Şablon</h6>
+                        <small class="text-muted" id="genMeta"></small>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-primary" onclick="optikPrintForm()">
+                            <i class="bi bi-printer"></i> Yazdır / PDF Oluştur
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary" onclick="optikDownloadHtml()">
+                            <i class="bi bi-download"></i> HTML İndir
+                        </button>
+                    </div>
+                </div>
+                <div class="alert alert-info py-2 small mb-3" id="genQrInfo"></div>
+                <div id="optikFormPreviewBox" class="border rounded bg-light p-2 overflow-auto text-center" style="max-height: 70vh;"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. FORM OKUT -->
+    <div id="panelScan" class="optik-panel d-none">
+        <div class="row g-3">
+            <div class="col-lg-5">
+                <div class="card shadow-sm border-0">
+                    <div class="card-body">
+                        <h6 class="fw-bold mb-2">Taranmış Formları Yükle (Tekli / Toplu)</h6>
+                        <p class="small text-muted mb-2">
+                            Aktif Şablon: <strong id="scanActiveTplName">-</strong>
+                        </p>
+
+                        <div class="d-flex flex-wrap gap-2 mb-3">
+                            <button type="button" class="btn btn-outline-primary flex-grow-1" onclick="document.getElementById('optikScanFilesInput').click()">
+                                <i class="bi bi-images"></i> Form Seç (Tekli / Toplu)
+                            </button>
+                            <button type="button" class="btn btn-outline-dark" onclick="document.getElementById('optikScanCamInput').click()">
+                                <i class="bi bi-camera"></i> Kamera
+                            </button>
+                        </div>
+
+                        <input type="file" id="optikScanFilesInput" accept="image/*" multiple style="display:none" />
+                        <input type="file" id="optikScanCamInput" accept="image/*" capture="environment" style="display:none" />
+
+                        <div id="optikQueueInfo" class="alert alert-light border py-2 px-3 small d-none justify-content-between align-items-center mb-3">
+                            <span id="optikQueueCount">0 form seçildi</span>
+                            <button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="optikClearQueue()">Temizle</button>
+                        </div>
+
+                        <button type="button" class="btn btn-success w-100 fw-bold" id="optikRunScanBtn" onclick="optikRunScan()">
+                            <i class="bi bi-upc-scan"></i> Formları Okut
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-7">
+                <div class="card shadow-sm border-0 mb-3">
+                    <div class="card-body">
+                        <h6 class="fw-bold mb-2">Okuma Sonuçları</h6>
+                        <div id="optikResultsContainer" class="small text-muted">Henüz form okutulmadı.</div>
+                    </div>
+                </div>
+
+                <div class="card shadow-sm border-0 d-none" id="optikTxtCard">
+                    <div class="card-body">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <h6 class="fw-bold mb-0">TXT Çıktısı</h6>
+                            <div class="d-flex gap-2 align-items-center">
+                                <select id="optikTxtFormat" class="form-select form-select-sm" style="width:auto;" onchange="optikRefreshTxtPreview()">
+                                    <option value="delimited" selected>Ayraçlı</option>
+                                    <option value="fixed">Sabit Genişlikli (Klasik)</option>
+                                </select>
+                                <select id="optikTxtSep" class="form-select form-select-sm" style="width:auto;" onchange="optikRefreshTxtPreview()">
+                                    <option value=";" selected>; (Noktalı Virgül)</option>
+                                    <option value="|">| (Dikey Çizgi)</option>
+                                </select>
+                                <button type="button" class="btn btn-sm btn-primary" onclick="optikDownloadTxt()">
+                                    <i class="bi bi-download"></i> TXT İndir
+                                </button>
+                            </div>
+                        </div>
+                        <textarea id="optikTxtPreview" class="form-control font-monospace small bg-dark text-light" rows="6" readonly></textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Önizleme Modalı -->
+<div class="modal fade" id="optikPreviewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title mb-0" id="optikPreviewModalTitle">Okuma Önizlemesi</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body text-center">
+                <img id="optikPreviewModalImg" class="img-fluid rounded border" alt="Optik Önizleme" />
+                <div class="small text-muted mt-2">
+                    Mavi artılar: 4 köşe hizalama • Yeşil halkalar: Okunan baloncuklar • Turuncu: Çift işaretleme
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/optik-form.js" asp-append-version="true"></script>
+}

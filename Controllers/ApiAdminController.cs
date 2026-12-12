@@ -68,7 +68,10 @@ namespace mgtest.Controllers
                     aktifMi = k.AktifMi,
                     kayitTarihi = k.KayitTarihi.ToString("yyyy-MM-dd"),
                     sonKullanmaTarihi = k.SonKullanmaTarihi.ToString("yyyy-MM-dd"),
-                    veriTabanSifresi = k.VeriTabanSifresi
+                    veriTabanSifresi = k.VeriTabanSifresi,
+                    soruBankasiYetkisi = k.SoruBankasiYetkisi,
+                    optikTasarimYetkisi = k.OptikTasarimYetkisi,
+                    optikOkumaYetkisi = k.OptikOkumaYetkisi
                 })
                 .ToListAsync();
 
@@ -84,7 +87,10 @@ namespace mgtest.Controllers
             string KullaniciTuru,
             bool AktifMi,
             string? SonKullanmaTarihi,
-            string? YeniSifre);
+            string? YeniSifre,
+            bool? SoruBankasiYetkisi = null,
+            bool? OptikTasarimYetkisi = null,
+            bool? OptikOkumaYetkisi = null);
 
         [HttpPost("users")]
         public async Task<IActionResult> SaveUser([FromBody] AdminUserSaveRequest req)
@@ -121,6 +127,9 @@ namespace mgtest.Controllers
                 k.Email = email;
                 k.KullaniciTuru = tur;
                 k.AktifMi = req.AktifMi;
+                if (req.SoruBankasiYetkisi.HasValue) k.SoruBankasiYetkisi = req.SoruBankasiYetkisi.Value;
+                if (req.OptikTasarimYetkisi.HasValue) k.OptikTasarimYetkisi = req.OptikTasarimYetkisi.Value;
+                if (req.OptikOkumaYetkisi.HasValue) k.OptikOkumaYetkisi = req.OptikOkumaYetkisi.Value;
                 if (DateTime.TryParse(req.SonKullanmaTarihi, out var dt))
                 {
                     k.SonKullanmaTarihi = dt;

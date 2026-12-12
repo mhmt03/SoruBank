@@ -54,11 +54,14 @@ builder.Services.AddDbContext<ServerDbContext>(options =>
            options.UseSqlite(finalConnectionString));
 
 // Services
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient();
 builder.Services.AddScoped<IEncryptionService, EncryptionService>();
 builder.Services.AddScoped<ISqliteFileService, SqliteFileService>();
 builder.Services.AddScoped<IExportService, ExportService>();
 builder.Services.AddScoped<IFileLogService, FileLogService>();
 builder.Services.AddScoped<IBankaDonusturucuService, BankaDonusturucuService>();
+builder.Services.AddScoped<IOptikOmrService, OptikOmrService>();
 //loglama
 builder.Services.AddLogging(logging =>
 {
@@ -112,7 +115,12 @@ else
 
 // app.UseHttpsRedirection(); // Disabled for development
 app.UseDefaultFiles();
-app.UseStaticFiles();
+var staticContentTypeProvider = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+staticContentTypeProvider.Mappings[".apk"] = "application/vnd.android.package-archive";
+app.UseStaticFiles(new StaticFileOptions
+{
+    ContentTypeProvider = staticContentTypeProvider
+});
 
 app.UseRouting();
 
@@ -158,6 +166,27 @@ try
 
         // Create database and apply migrations
         dbContext.Database.EnsureCreated();
+        dbContext.Database.ExecuteSqlRaw(@"
+            CREATE TABLE IF NOT EXISTS OptikSablonlar (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                KullaniciId INTEGER NULL,
+                SablonKodu TEXT NOT NULL,
+                Ad TEXT NOT NULL,
+                Preset TEXT NOT NULL DEFAULT 'custom',
+                SablonJson TEXT NOT NULL,
+                OlusturmaTarihi TEXT NOT NULL,
+                GuncellemeTarihi TEXT NOT NULL
+            );
+        ");
+        foreach (var colSql in new[]
+        {
+            "ALTER TABLE Kullanicilar ADD COLUMN SoruBankasiYetkisi INTEGER NOT NULL DEFAULT 1;",
+            "ALTER TABLE Kullanicilar ADD COLUMN OptikTasarimYetkisi INTEGER NOT NULL DEFAULT 1;",
+            "ALTER TABLE Kullanicilar ADD COLUMN OptikOkumaYetkisi INTEGER NOT NULL DEFAULT 1;"
+        })
+        {
+            try { dbContext.Database.ExecuteSqlRaw(colSql); } catch { /* Sütun zaten varsa yoksay */ }
+        }
 
         // Seed data - create default user if not exists
         if (!dbContext.Kullanicilar.Any(k => k.KullaniciAdi == "mg"))

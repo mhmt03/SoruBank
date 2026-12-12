@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using mgtest.Models;
 
 namespace mgtest.Data
@@ -20,6 +20,7 @@ namespace mgtest.Data
         public DbSet<Ders> Dersler { get; set; }
         public DbSet<Konu> Konular { get; set; }
         public DbSet<Kazanim> Kazanimlar { get; set; }
+        public DbSet<OptikSablon> OptikSablonlar { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -86,6 +87,7 @@ namespace mgtest.Data
         public DbSet<Ders> Dersler { get; set; }
         public DbSet<Konu> Konular { get; set; }
         public DbSet<Kazanim> Kazanimlar { get; set; }
+        public DbSet<OptikSablon> OptikSablonlar { get; set; }
         public DbSet<Soru> Sorular { get; set; }
         public DbSet<BankaAyarlari> BankaAyarlari { get; set; }
 

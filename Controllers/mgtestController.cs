@@ -436,6 +436,18 @@ namespace mgtest.Controllers
             return View();
         }
 
+        // GET: /mgtest/Optik
+        [HttpGet]
+        public IActionResult Optik()
+        {
+            var kullaniciId = GetKullaniciId();
+            if (kullaniciId == null)
+                return RedirectToAction("Login", "Account");
+
+            ViewBag.KullaniciId = kullaniciId;
+            return View();
+        }
+
         // GET: /mgtest
         public async Task<IActionResult> Index()
         {
