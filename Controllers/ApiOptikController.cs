@@ -179,5 +179,221 @@ namespace mgtest.Controllers
                 delimitedTxt
             });
         }
+
+        public class PublicQrCheckRequest
+        {
+            public string Base64Data { get; set; } = string.Empty;
+            public string QrData { get; set; } = string.Empty;
+        }
+
+        [HttpPost("public-qr-check")]
+        public async Task<IActionResult> PublicQrCheck([FromBody] PublicQrCheckRequest req)
+        {
+            if (req == null || string.IsNullOrWhiteSpace(req.Base64Data))
+                return BadRequest(new { message = "Test formu görseli gereklidir." });
+
+            if (string.IsNullOrWhiteSpace(req.QrData) || !TryDecodeMiniOptikQr(req.QrData, out var qrInfo))
+            {
+                return BadRequest(new
+                {
+                    message = "Görselde gömülü anahtar içeren geçerli bir test QR kodu (MGTQ1) bulunamadı. Lütfen formun tamamı, 4 köşe siyah karesi ve QR kodu net görünecek şekilde çekin."
+                });
+            }
+
+            var b64 = req.Base64Data;
+            var commaIdx = b64.IndexOf(',');
+            if (commaIdx >= 0) b64 = b64[(commaIdx + 1)..];
+
+            byte[] bytes;
+            try { bytes = Convert.FromBase64String(b64); }
+            catch { return BadRequest(new { message = "Geçersiz görsel verisi." }); }
+
+            var sablon = BuildMiniOptikSablonDto(qrInfo);
+            var scanRes = await _omrService.ReadSheetAsync(bytes, "public_qr.jpg", sablon);
+            if (!scanRes.Basarili)
+                return BadRequest(new { message = scanRes.Hata ?? "Optik form okunamadı." });
+
+            int dogru = 0, yanlis = 0, bos = 0;
+            var sorular = new List<object>(qrInfo.SoruSayisi);
+            for (int q = 0; q < qrInfo.SoruSayisi; q++)
+            {
+                char ogrCh = q < scanRes.TumCevaplar.Length ? char.ToUpperInvariant(scanRes.TumCevaplar[q]) : ' ';
+                char keyCh = q < qrInfo.CevapAnahtari.Length ? char.ToUpperInvariant(qrInfo.CevapAnahtari[q]) : ' ';
+
+                string durum;
+                if (ogrCh == ' ' || ogrCh == '-') { durum = "bos"; bos++; }
+                else if (ogrCh == '*') { durum = "yanlis"; yanlis++; }
+                else if (keyCh != ' ' && ogrCh == keyCh) { durum = "dogru"; dogru++; }
+                else { durum = "yanlis"; yanlis++; }
+
+                sorular.Add(new { soruNo = q + 1, durum });
+            }
+
+            return Ok(new
+            {
+                basarili = true,
+                kitapcik = qrInfo.Kitapcik,
+                soruSayisi = qrInfo.SoruSayisi,
+                ogrenciNo = scanRes.Numara,
+                dogruSayisi = dogru,
+                yanlisSayisi = yanlis,
+                bosSayisi = bos,
+                uyarilar = scanRes.Uyarilar,
+                onizlemeDataUrl = scanRes.OnizlemeDataUrl,
+                sorular
+            });
+        }
+
+        private sealed class DecodedMiniQrInfo
+        {
+            public string Kitapcik { get; set; } = "A";
+            public int SoruSayisi { get; set; } = 20;
+            public int SecenekSayisi { get; set; } = 5;
+            public int NoHane { get; set; } = 5;
+            public int SoruSutun { get; set; } = 2;
+            public float BalonCapMm { get; set; } = 3.8f;
+            public float YatayBoslukMm { get; set; } = 1.0f;
+            public float DuseyBoslukMm { get; set; } = 0.8f;
+            public string CevapAnahtari { get; set; } = string.Empty;
+        }
+
+        private static bool TryDecodeMiniOptikQr(string qrText, out DecodedMiniQrInfo info)
+        {
+            info = new DecodedMiniQrInfo();
+            const string prefix = "MGTQ1:";
+            const string secret = "MGT_OPTIK_2026_KEY";
+
+            var trimmed = qrText.Trim();
+            if (!trimmed.StartsWith(prefix, StringComparison.Ordinal)) return false;
+
+            string b64 = trimmed[prefix.Length..].Replace('-', '+').Replace('_', '/');
+            while (b64.Length % 4 != 0) b64 += "=";
+
+            byte[] raw;
+            try { raw = Convert.FromBase64String(b64); }
+            catch { return false; }
+
+            if (raw.Length < 10) return false;
+
+            var keyBytes = System.Text.Encoding.UTF8.GetBytes(secret);
+            byte sum = (byte)(raw[0] ^ keyBytes[0]);
+            var plainBytes = new byte[raw.Length - 1];
+            int check = 0;
+            for (int i = 0; i < plainBytes.Length; i++)
+            {
+                plainBytes[i] = (byte)(raw[i + 1] ^ keyBytes[(i + 1) % keyBytes.Length] ^ sum);
+                check = (check + plainBytes[i]) & 0xFF;
+            }
+            if (check != sum) return false;
+
+            var parts = System.Text.Encoding.UTF8.GetString(plainBytes).Split('|');
+            if (parts.Length < 9) return false;
+
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            int soruSayisi = Math.Clamp(int.TryParse(parts[1], out var sVal) ? sVal : 20, 1, 50);
+            int secenek = (int.TryParse(parts[2], out var oVal) && oVal == 4) ? 4 : 5;
+            int noHane = Math.Clamp(int.TryParse(parts[3], out var nVal) ? nVal : 5, 2, 10);
+            int sutun = Math.Clamp(int.TryParse(parts[4], out var cVal) ? cVal : 2, 1, 4);
+            float cap = Math.Clamp(float.TryParse(parts[5], System.Globalization.NumberStyles.Float, inv, out var capV) ? capV : 3.8f, 2.0f, 7.0f);
+            float yatay = Math.Clamp(float.TryParse(parts[6], System.Globalization.NumberStyles.Float, inv, out var yatV) ? yatV : 1.0f, 0.2f, 5.0f);
+            float dusey = Math.Clamp(float.TryParse(parts[7], System.Globalization.NumberStyles.Float, inv, out var dusV) ? dusV : 0.8f, 0.2f, 5.0f);
+            string anahtar = (parts[8] ?? string.Empty).ToUpperInvariant();
+            if (anahtar.Length > soruSayisi) anahtar = anahtar[..soruSayisi];
+
+            info = new DecodedMiniQrInfo
+            {
+                Kitapcik = string.IsNullOrWhiteSpace(parts[0]) ? "A" : parts[0].Trim().ToUpperInvariant()[..1],
+                SoruSayisi = soruSayisi,
+                SecenekSayisi = secenek,
+                NoHane = noHane,
+                SoruSutun = sutun,
+                BalonCapMm = cap,
+                YatayBoslukMm = yatay,
+                DuseyBoslukMm = dusey,
+                CevapAnahtari = anahtar
+            };
+            return true;
+        }
+
+        private static OptikSablonDto BuildMiniOptikSablonDto(DecodedMiniQrInfo p)
+        {
+            const float wMm = 210f;
+            const float hMm = 148f;
+            float stepXMm = p.BalonCapMm + p.YatayBoslukMm;
+            float stepYMm = p.BalonCapMm + p.DuseyBoslukMm;
+            float noWidthMm = 3.0f + p.NoHane * stepXMm;
+
+            float noW = (float)Math.Round(Math.Min(0.96f, noWidthMm / wMm), 4);
+            float noH = (float)Math.Round(Math.Min(0.96f, (12.0f + 10f * stepYMm) / hMm), 4);
+
+            var bloklar = new List<OptikBlokDto>
+            {
+                new()
+                {
+                    Id = "mini_no",
+                    Tip = "alan",
+                    Label = "Öğrenci No",
+                    FieldKey = "numara",
+                    Tur = "rakam",
+                    Uzunluk = p.NoHane,
+                    W = noW,
+                    H = noH,
+                    X = (float)Math.Round(Math.Clamp(0.03f, 0.01f, 0.99f - noW), 4),
+                    Y = (float)Math.Round(Math.Clamp(0.04f, 0.01f, 0.99f - noH), 4)
+                }
+            };
+
+            float startX = Math.Max(0.23f, (0.03f * wMm + noWidthMm + 5.0f) / wMm);
+            float colWidthMm = 3.0f + 6.5f + p.SecenekSayisi * stepXMm;
+            float colGapMm = 3.0f;
+            int perCol = (int)Math.Ceiling((double)p.SoruSayisi / p.SoruSutun);
+
+            int qCursor = 1;
+            for (int c = 0; c < p.SoruSutun && qCursor <= p.SoruSayisi; c++)
+            {
+                int countInCol = Math.Min(perCol, p.SoruSayisi - qCursor + 1);
+                float colX = startX + (c * (colWidthMm + colGapMm)) / wMm;
+                float qW = (float)Math.Round(Math.Min(0.96f, (8.0f + p.SecenekSayisi * stepXMm) / wMm), 4);
+                float qH = (float)Math.Round(Math.Min(0.96f, (6.5f + countInCol * stepYMm) / hMm), 4);
+
+                bloklar.Add(new OptikBlokDto
+                {
+                    Id = $"mini_q_{c + 1}",
+                    Tip = "soru",
+                    Label = $"Soru {qCursor}-{qCursor + countInCol - 1}",
+                    SoruSayisi = countInCol,
+                    BaslangicNo = qCursor,
+                    SecenekSayisi = p.SecenekSayisi,
+                    W = qW,
+                    H = qH,
+                    X = (float)Math.Round(Math.Clamp(colX, 0.01f, 0.99f - qW), 4),
+                    Y = (float)Math.Round(Math.Clamp(0.04f, 0.01f, 0.99f - qH), 4)
+                });
+                qCursor += countInCol;
+            }
+
+            return new OptikSablonDto
+            {
+                SablonKodu = $"MINI-{p.SoruSayisi}S-{p.Kitapcik}",
+                Ad = $"Mini Optik ({p.SoruSayisi} Soru)",
+                Preset = "custom",
+                KagitBoyutu = "A4_YARIM",
+                SayfaYonu = "yatay",
+                SecenekSayisi = p.SecenekSayisi,
+                BalonCapMm = p.BalonCapMm,
+                YatayBoslukMm = p.YatayBoslukMm,
+                DuseyBoslukMm = p.DuseyBoslukMm,
+                KisiyeOzelMi = false,
+                Alanlar = new List<OptikAlanDto>
+                {
+                    new() { Key = "numara", Label = "Öğrenci No", Enabled = true, Uzunluk = p.NoHane, Tur = "rakam" }
+                },
+                Bolumler = new List<OptikBolumDto>
+                {
+                    new() { Ad = "Cevaplar", SoruSayisi = p.SoruSayisi }
+                },
+                Bloklar = bloklar
+            };
+        }
     }
 }
