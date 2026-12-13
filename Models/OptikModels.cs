@@ -75,6 +75,7 @@ namespace mgtest.Models
         public float YatayBoslukMm { get; set; } = 1.3f;
         public float DuseyBoslukMm { get; set; } = 1.1f;
         public float? CustomHeightMm { get; set; }
+        public int OkumaDerinligi { get; set; } = 2; // 1: Normal, 2: Hassas, 3: Çok Derin (Otomatik Çoklu Tarama)
         public string? OkulAdi { get; set; }
         public string? BilgilendirmeNotu { get; set; }
         public bool KisiyeOzelMi { get; set; } = false;

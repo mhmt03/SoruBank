@@ -278,76 +278,95 @@ namespace mgtest.Services
             try
             {
                 using var image = Image.Load<Rgb24>(imageBytes);
+                image.Mutate(x => x.AutoOrient());
 
-                // İşlem hızı ve tutarlılık için en fazla 1600px genişliğe ölçekle
-                if (image.Width > 1600)
+                int maxDim = Math.Max(image.Width, image.Height);
+                if (maxDim > 1800)
                 {
-                    int newH = (int)Math.Round(image.Height * (1600.0 / image.Width));
-                    image.Mutate(x => x.Resize(1600, newH));
+                    double sc = 1800.0 / maxDim;
+                    image.Mutate(x => x.Resize((int)Math.Round(image.Width * sc), (int)Math.Round(image.Height * sc)));
+                }
+
+                bool expectedLandscape =
+                    string.Equals(sablon.SayfaYonu, "yatay", StringComparison.OrdinalIgnoreCase) ||
+                    (string.IsNullOrWhiteSpace(sablon.SayfaYonu) && string.Equals(sablon.KagitBoyutu, "A4_YARIM", StringComparison.OrdinalIgnoreCase));
+
+                if ((expectedLandscape && image.Height > image.Width * 1.05) ||
+                    (!expectedLandscape && image.Width > image.Height * 1.05))
+                {
+                    image.Mutate(x => x.Rotate(270));
+                    result.Uyarilar.Add("Fotoğraf kağıt yönüne göre otomatik 90° döndürüldü.");
+                }
+
+                byte[,] BuildGrayAndThreshold(Image<Rgb24> img, out int thr)
+                {
+                    int iw = img.Width;
+                    int ih = img.Height;
+                    byte[,] g = new byte[ih, iw];
+                    int[] hst = new int[256];
+                    img.ProcessPixelRows(accessor =>
+                    {
+                        for (int y = 0; y < ih; y++)
+                        {
+                            var row = accessor.GetRowSpan(y);
+                            for (int x = 0; x < iw; x++)
+                            {
+                                var p = row[x];
+                                byte lum = (byte)(0.299 * p.R + 0.587 * p.G + 0.114 * p.B);
+                                g[y, x] = lum;
+                                hst[lum]++;
+                            }
+                        }
+                    });
+                    thr = ComputeOtsuThreshold(hst, iw * ih);
+                    return g;
                 }
 
                 int w = image.Width;
                 int h = image.Height;
+                byte[,] gray = BuildGrayAndThreshold(image, out int threshold);
 
-                // 1. Gri tonlama ve Otsu eşik değeri hesapla
-                byte[,] gray = new byte[h, w];
-                int[] hist = new int[256];
-                image.ProcessPixelRows(accessor =>
-                {
-                    for (int y = 0; y < h; y++)
-                    {
-                        var row = accessor.GetRowSpan(y);
-                        for (int x = 0; x < w; x++)
-                        {
-                            var p = row[x];
-                            byte lum = (byte)(0.299 * p.R + 0.587 * p.G + 0.114 * p.B);
-                            gray[y, x] = lum;
-                            hist[lum]++;
-                        }
-                    }
-                });
+                var tl = FindFiducialCenter(gray, threshold, 0, (int)(w * 0.46), 0, (int)(h * 0.46), "TL");
+                var tr = FindFiducialCenter(gray, threshold, (int)(w * 0.54), w, 0, (int)(h * 0.46), "TR");
+                var bl = FindFiducialCenter(gray, threshold, 0, (int)(w * 0.46), (int)(h * 0.54), h, "BL");
+                var br = FindFiducialCenter(gray, threshold, (int)(w * 0.54), w, (int)(h * 0.54), h, "BR");
 
-                int threshold = ComputeOtsuThreshold(hist, w * h);
-
-                // 2. 4 köşedeki hizalama işaretlerini (fiducial markers) geniş kadranlarda bul
-                // (A5 formun A4 tarayıcıya konması veya kenar boşlukları için %48 kadran taranır, en dış köşedeki kare seçilir)
-                var tl = FindFiducialCenter(gray, threshold, 0, (int)(w * 0.48), 0, (int)(h * 0.48), "TL");
-                var tr = FindFiducialCenter(gray, threshold, (int)(w * 0.52), w, 0, (int)(h * 0.48), "TR");
-                var bl = FindFiducialCenter(gray, threshold, 0, (int)(w * 0.48), (int)(h * 0.52), h, "BL");
-                var br = FindFiducialCenter(gray, threshold, (int)(w * 0.52), w, (int)(h * 0.52), h, "BR");
-
-                // Eğer köşe işareti bulunamazsa güvenli varsayılan köşelere düş ve uyarı ekle
                 bool fiducialsFound = tl.found && tr.found && bl.found && br.found;
+                if (fiducialsFound)
+                {
+                    int maxCornerArea = Math.Max(Math.Max(tl.area, tr.area), Math.Max(bl.area, br.area));
+                    int rotDeg = 0;
+                    if (br.area == maxCornerArea && br.area > tl.area * 1.25) rotDeg = 180;
+                    else if (tr.area == maxCornerArea && tr.area > tl.area * 1.25) rotDeg = 270;
+                    else if (bl.area == maxCornerArea && bl.area > tl.area * 1.25) rotDeg = 90;
+
+                    if (rotDeg != 0)
+                    {
+                        image.Mutate(x => x.Rotate(rotDeg));
+                        w = image.Width;
+                        h = image.Height;
+                        gray = BuildGrayAndThreshold(image, out threshold);
+                        if (rotDeg == 180)
+                        {
+                            result.TersCevrildi = true;
+                            result.Uyarilar.Add("Kağıt ters algılandığı için otomatik 180° döndürüldü.");
+                        }
+                        else
+                        {
+                            result.Uyarilar.Add($"Kağıt hizalama işaretine göre {rotDeg}° döndürüldü.");
+                        }
+
+                        tl = FindFiducialCenter(gray, threshold, 0, (int)(w * 0.46), 0, (int)(h * 0.46), "TL");
+                        tr = FindFiducialCenter(gray, threshold, (int)(w * 0.54), w, 0, (int)(h * 0.46), "TR");
+                        bl = FindFiducialCenter(gray, threshold, 0, (int)(w * 0.46), (int)(h * 0.54), h, "BL");
+                        br = FindFiducialCenter(gray, threshold, (int)(w * 0.54), w, (int)(h * 0.54), h, "BR");
+                        fiducialsFound = tl.found && tr.found && bl.found && br.found;
+                    }
+                }
+
                 if (!fiducialsFound)
                 {
                     result.Uyarilar.Add("4 köşe hizalama işareti tam tespit edilemedi; kenar boşlukları tahmini kullanıldı.");
-                }
-
-                // Ters kağıt kontrolü: Sol-üst işaret sağ-alt işaretten belirgin şekilde küçükse kağıt 180° ters konmuş olabilir
-                if (fiducialsFound && br.area > tl.area * 1.35)
-                {
-                    image.Mutate(x => x.Rotate(180));
-                    result.TersCevrildi = true;
-                    result.Uyarilar.Add("Kağıt ters algılandığı için otomatik 180° döndürüldü.");
-
-                    // Gri matrisi yeniden hesapla
-                    image.ProcessPixelRows(accessor =>
-                    {
-                        for (int y = 0; y < h; y++)
-                        {
-                            var row = accessor.GetRowSpan(y);
-                            for (int x = 0; x < w; x++)
-                            {
-                                var p = row[x];
-                                gray[y, x] = (byte)(0.299 * p.R + 0.587 * p.G + 0.114 * p.B);
-                            }
-                        }
-                    });
-
-                    tl = FindFiducialCenter(gray, threshold, 0, (int)(w * 0.48), 0, (int)(h * 0.48), "TL");
-                    tr = FindFiducialCenter(gray, threshold, (int)(w * 0.52), w, 0, (int)(h * 0.48), "TR");
-                    bl = FindFiducialCenter(gray, threshold, 0, (int)(w * 0.48), (int)(h * 0.52), h, "BL");
-                    br = FindFiducialCenter(gray, threshold, (int)(w * 0.52), w, (int)(h * 0.52), h, "BR");
                 }
 
                 PointF pTL = tl.found ? tl.center : new PointF(w * 0.04f, h * 0.04f);
@@ -358,7 +377,9 @@ namespace mgtest.Services
                 double skewRad = Math.Atan2(pTR.Y - pTL.Y, pTR.X - pTL.X);
                 result.TahminiEgimDerece = Math.Round(skewRad * (180.0 / Math.PI), 2);
 
-                // 3. Layout koordinatlarını hesapla ve bilineer dönüşüm ile oku
+                int depth = Math.Clamp(sablon.OkumaDerinligi > 0 ? sablon.OkumaDerinligi : 2, 1, 3);
+
+                // 3. Layout koordinatlarını hesapla ve bilineer dönüşüm + lokal göreceli kontrast ile oku
                 var layout = ComputeLayout(sablon);
                 var fieldBuilders = new Dictionary<string, StringBuilder>();
 
@@ -375,7 +396,7 @@ namespace mgtest.Services
                     if (!fieldBuilders.ContainsKey(col.FieldKey))
                         fieldBuilders[col.FieldKey] = new StringBuilder();
 
-                    var (picked, status, bestBubble) = EvaluateBubbleGroup(gray, w, h, threshold, pTL, pTR, pBL, pBR, col.Bubbles);
+                    var (picked, status, bestBubble) = EvaluateBubbleGroup(gray, w, h, threshold, pTL, pTR, pBL, pBR, col.Bubbles, depth);
                     fieldBuilders[col.FieldKey].Append(picked);
 
                     if (bestBubble != null)
@@ -403,7 +424,7 @@ namespace mgtest.Services
                         bolumBuilders[row.BolumIndex] = (row.BolumAdi, new StringBuilder(), 0, 0, 0);
 
                     var cur = bolumBuilders[row.BolumIndex];
-                    var (picked, status, bestBubble) = EvaluateBubbleGroup(gray, w, h, threshold, pTL, pTR, pBL, pBR, row.Bubbles);
+                    var (picked, status, bestBubble) = EvaluateBubbleGroup(gray, w, h, threshold, pTL, pTR, pBL, pBR, row.Bubbles, depth);
                     cur.sb.Append(picked);
                     allAnswers.Append(picked);
 
@@ -516,41 +537,70 @@ namespace mgtest.Services
         private static (string picked, string status, OptikBubblePoint? bestBubble) EvaluateBubbleGroup(
             byte[,] gray, int w, int h, int threshold,
             PointF tl, PointF tr, PointF bl, PointF br,
-            List<OptikBubblePoint> bubbles)
+            List<OptikBubblePoint> bubbles,
+            int depth = 2)
         {
             float spanX = MathF.Sqrt((tr.X - tl.X) * (tr.X - tl.X) + (tr.Y - tl.Y) * (tr.Y - tl.Y));
-            double bestFill = 0;
-            double secondFill = 0;
-            OptikBubblePoint? best = null;
+            var stats = new List<(OptikBubblePoint bubble, double avgLum, double darkFrac)>(bubbles.Count);
 
             foreach (var b in bubbles)
             {
                 var center = MapNormalized(b.Nx, b.Ny, tl, tr, bl, br);
-                float rPx = Math.Max(3f, b.Nr * spanX * 0.78f); // Sadece iç alanı örnekle (çerçeve hariç)
-                double fill = SampleCircleFill(gray, w, h, threshold, center.X, center.Y, rPx);
+                float rPx = Math.Max(3f, b.Nr * spanX * 0.72f);
+                var (avgLum, darkFrac) = SampleCircleStats(gray, w, h, threshold, center.X, center.Y, rPx);
+                stats.Add((b, avgLum, darkFrac));
+            }
 
-                if (fill > bestFill)
+            if (stats.Count == 0) return (" ", "blank", null);
+
+            var sortedLums = stats.Select(s => s.avgLum).OrderByDescending(v => v).ToList();
+            int bgTake = Math.Max(1, (sortedLums.Count + 1) / 2);
+            double bgLum = sortedLums.Take(bgTake).Average();
+
+            double bestScore = 0;
+            double secondScore = 0;
+            OptikBubblePoint? best = null;
+
+            foreach (var s in stats)
+            {
+                double relDark = Math.Max(0, (bgLum - s.avgLum) / Math.Max(35.0, bgLum));
+                double score = 0.62 * relDark + 0.38 * s.darkFrac;
+
+                if (score > bestScore)
                 {
-                    secondFill = bestFill;
-                    bestFill = fill;
-                    best = b;
+                    secondScore = bestScore;
+                    bestScore = score;
+                    best = s.bubble;
                 }
-                else if (fill > secondFill)
+                else if (score > secondScore)
                 {
-                    secondFill = fill;
+                    secondScore = score;
                 }
             }
 
-            if (best == null || bestFill < 0.34)
+            double minMarkScore = depth switch
+            {
+                1 => 0.24,
+                3 => 0.11,
+                _ => 0.16
+            };
+            double doubleGap = depth switch
+            {
+                1 => 0.10,
+                3 => 0.06,
+                _ => 0.08
+            };
+
+            if (best == null || bestScore < minMarkScore)
                 return (" ", "blank", null);
 
-            if (secondFill >= 0.34 && (bestFill - secondFill) < 0.12)
+            if (secondScore >= minMarkScore && (bestScore - secondScore) < doubleGap)
                 return ("*", "double", best);
 
             return (best.Value, "marked", best);
         }
 
-        private static double SampleCircleFill(byte[,] gray, int w, int h, int threshold, float cx, float cy, float r)
+        private static (double avgLum, double darkFrac) SampleCircleStats(byte[,] gray, int w, int h, int threshold, float cx, float cy, float r)
         {
             int minX = Math.Max(0, (int)MathF.Floor(cx - r));
             int maxX = Math.Min(w - 1, (int)MathF.Ceiling(cx + r));
@@ -560,6 +610,7 @@ namespace mgtest.Services
             float r2 = r * r;
             int total = 0;
             int dark = 0;
+            double sumLum = 0;
 
             for (int y = minY; y <= maxY; y++)
             {
@@ -569,13 +620,16 @@ namespace mgtest.Services
                     float dx = x - cx;
                     if (dx * dx + dy * dy <= r2)
                     {
+                        byte lum = gray[y, x];
                         total++;
-                        if (gray[y, x] < threshold) dark++;
+                        sumLum += lum;
+                        if (lum < threshold) dark++;
                     }
                 }
             }
 
-            return total > 0 ? (double)dark / total : 0;
+            if (total == 0) return (255.0, 0.0);
+            return (sumLum / total, (double)dark / total);
         }
 
         private static (bool found, PointF center, int area) FindFiducialCenter(
@@ -651,8 +705,27 @@ namespace mgtest.Services
                     // Kareye yakın, içi dolu siyah kare işaretleri filtrele ve ilgili dış köşeye en yakın olanı seç
                     if (area >= minMarkerArea && area <= maxMarkerArea &&
                         bw >= minSide && bh >= minSide && bw <= maxSide && bh <= maxSide &&
-                        aspect <= 1.45 && fillRatio >= 0.68)
+                        aspect <= 1.55 && fillRatio >= 0.62)
                     {
+                        int rx0 = Math.Max(0, x0 + minBx - 3);
+                        int rx1 = Math.Min(fullW - 1, x0 + maxBx + 3);
+                        int ry0 = Math.Max(0, y0 + minBy - 3);
+                        int ry1 = Math.Min(fullH - 1, y0 + maxBy + 3);
+                        long ringSum = 0;
+                        int ringCnt = 0;
+                        for (int rx = rx0; rx <= rx1; rx++)
+                        {
+                            ringSum += gray[ry0, rx] + gray[ry1, rx];
+                            ringCnt += 2;
+                        }
+                        for (int ry = ry0; ry <= ry1; ry++)
+                        {
+                            ringSum += gray[ry, rx0] + gray[ry, rx1];
+                            ringCnt += 2;
+                        }
+                        double ringAvg = ringCnt > 0 ? (double)ringSum / ringCnt : 0;
+                        if (ringAvg < threshold * 0.92) continue;
+
                         double mx = sumX / area;
                         double my = sumY / area;
                         double score = corner switch

@@ -185,6 +185,7 @@ namespace mgtest.Controllers
             public string Base64Data { get; set; } = string.Empty;
             public string QrData { get; set; } = string.Empty;
             public bool KeyOnly { get; set; } = false;
+            public int OkumaDerinligi { get; set; } = 2;
         }
 
         [HttpPost("public-qr-check")]
@@ -255,6 +256,7 @@ namespace mgtest.Controllers
             catch { return BadRequest(new { message = "Geçersiz görsel verisi." }); }
 
             var sablon = BuildMiniOptikSablonDto(qrInfo);
+            sablon.OkumaDerinligi = Math.Clamp(req.OkumaDerinligi > 0 ? req.OkumaDerinligi : 2, 1, 3);
             var scanRes = await _omrService.ReadSheetAsync(bytes, "public_qr.jpg", sablon);
             if (!scanRes.Basarili)
                 return BadRequest(new { message = scanRes.Hata ?? "Optik form okunamadı." });
