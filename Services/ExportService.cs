@@ -150,6 +150,7 @@ namespace mgtest.Services
             if (options.GosterUstAltBilgi || options.GosterOgrenciBilgi)
             {
                 OlusturTamGenislikUstBolum(
+                    mainPart,
                     body,
                     soruTablosu,
                     options,
@@ -344,6 +345,7 @@ namespace mgtest.Services
         }
 
         private void OlusturTamGenislikUstBolum(
+            MainDocumentPart mainPart,
             Body body,
             OpenXmlElement referansEleman,
             ExportOptions options,
@@ -366,6 +368,58 @@ namespace mgtest.Services
 
             if (options.GosterUstAltBilgi && !string.IsNullOrWhiteSpace(options.HeaderMetni))
             {
+                WordRun? ustLogoRun = null;
+                if (!string.IsNullOrWhiteSpace(options.LogoBase64))
+                {
+                    try
+                    {
+                        string b64 = options.LogoBase64!.Contains(",") ? options.LogoBase64.Split(',')[1] : options.LogoBase64;
+                        byte[] logoBytes = Convert.FromBase64String(b64);
+                        var logoImgPart = mainPart.AddImagePart(ResimContentType(logoBytes));
+                        using (var lms = new MemoryStream(logoBytes))
+                            logoImgPart.FeedData(lms);
+                        string logoRelId = mainPart.GetIdOfPart(logoImgPart);
+                        long lcy = 340000L;
+                        long lcx = 680000L;
+                        try
+                        {
+                            using var limg = SixLabors.ImageSharp.Image.Load(logoBytes);
+                            double ratio = (double)limg.Width / Math.Max(1, limg.Height);
+                            lcx = Math.Min(1100000L, Math.Max(260000L, (long)(lcy * ratio)));
+                        }
+                        catch { }
+
+                        var logoDrawing = new Drawing(
+                            new DW.Inline(
+                                new DW.Extent { Cx = lcx, Cy = lcy },
+                                new DW.EffectExtent { LeftEdge = 0L, TopEdge = 0L, RightEdge = 0L, BottomEdge = 0L },
+                                new DW.DocProperties { Id = 998U, Name = "HeaderMiniLogo" },
+                                new DW.NonVisualGraphicFrameDrawingProperties(new A.GraphicFrameLocks { NoChangeAspect = true }),
+                                new A.Graphic(
+                                    new A.GraphicData(
+                                        new PIC.Picture(
+                                            new PIC.NonVisualPictureProperties(
+                                                new PIC.NonVisualDrawingProperties { Id = 998U, Name = "HeaderLogo.png" },
+                                                new PIC.NonVisualPictureDrawingProperties()
+                                            ),
+                                            new PIC.BlipFill(
+                                                new A.Blip { Embed = logoRelId },
+                                                new A.Stretch(new A.FillRectangle())
+                                            ),
+                                            new PIC.ShapeProperties(
+                                                new A.Transform2D(new A.Offset { X = 0L, Y = 0L }, new A.Extents { Cx = lcx, Cy = lcy }),
+                                                new A.PresetGeometry(new A.AdjustValueList()) { Preset = A.ShapeTypeValues.Rectangle }
+                                            )
+                                        )
+                                    ) { Uri = "http://schemas.openxmlformats.org/drawingml/2006/picture" }
+                                )
+                            ) { DistanceFromTop = 0U, DistanceFromBottom = 0U, DistanceFromLeft = 0U, DistanceFromRight = 0U }
+                        );
+                        ustLogoRun = new WordRun(logoDrawing);
+                    }
+                    catch { }
+                }
+
                 var baslikPara = new WordParagraph(
                     new WordParagraphProperties(
                         new Justification { Val = JustificationValues.Center },
@@ -379,12 +433,17 @@ namespace mgtest.Services
                                 Color = "222222"
                             }
                         )
-                    ),
-                    new WordRun(
-                        RunOzellikleri(13, bold: true),
-                        new WordText(options.HeaderMetni.ToUpperInvariant()) { Space = SpaceProcessingModeValues.Preserve }
                     )
                 );
+                if (ustLogoRun != null)
+                {
+                    baslikPara.Append(ustLogoRun);
+                    baslikPara.Append(new WordRun(RunOzellikleri(13, bold: true), new WordText("  ") { Space = SpaceProcessingModeValues.Preserve }));
+                }
+                baslikPara.Append(new WordRun(
+                    RunOzellikleri(13, bold: true),
+                    new WordText(options.HeaderMetni.ToUpperInvariant()) { Space = SpaceProcessingModeValues.Preserve }
+                ));
                 EkleUstEleman(baslikPara);
 
                 if (!string.IsNullOrWhiteSpace(options.FooterMetni))

@@ -50,11 +50,13 @@ namespace mgtest.Services
                 float shortMm = sablon.KagitBoyutu == "A4" ? 210f : 148f;
                 float longMm = sablon.KagitBoyutu == "A4" ? 297f : 210f;
                 float paperWMm = isLandscape ? longMm : shortMm;
-                float paperHMm = isLandscape ? shortMm : longMm;
+                float paperHMm = (sablon.CustomHeightMm.HasValue && sablon.CustomHeightMm.Value > 40f)
+                    ? sablon.CustomHeightMm.Value
+                    : (isLandscape ? shortMm : longMm);
 
-                float capMm = Math.Clamp(sablon.BalonCapMm > 0 ? sablon.BalonCapMm : 3.8f, 2.0f, 7.0f);
-                float yatayMm = Math.Clamp(sablon.YatayBoslukMm > 0 ? sablon.YatayBoslukMm : 1.0f, 0.2f, 5.0f);
-                float duseyMm = Math.Clamp(sablon.DuseyBoslukMm > 0 ? sablon.DuseyBoslukMm : 0.8f, 0.2f, 5.0f);
+                float capMm = Math.Clamp(sablon.BalonCapMm > 0 ? sablon.BalonCapMm : 4.9f, 2.0f, 7.0f);
+                float yatayMm = Math.Clamp(sablon.YatayBoslukMm > 0 ? sablon.YatayBoslukMm : 1.3f, 0.2f, 5.0f);
+                float duseyMm = Math.Clamp(sablon.DuseyBoslukMm > 0 ? sablon.DuseyBoslukMm : 1.1f, 0.2f, 5.0f);
                 float stepXMm = capMm + yatayMm;
                 float stepYMm = capMm + duseyMm;
                 float headerMm = 5.0f;

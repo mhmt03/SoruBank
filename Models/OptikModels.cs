@@ -71,9 +71,10 @@ namespace mgtest.Models
         public string SayfaYonu { get; set; } = "dikey"; // dikey | yatay
         public int SecenekSayisi { get; set; } = 5; // 4 veya 5
         public string BaloncukBoyutu { get; set; } = "orta"; // kucuk | orta | buyuk
-        public float BalonCapMm { get; set; } = 3.8f;
-        public float YatayBoslukMm { get; set; } = 1.0f;
-        public float DuseyBoslukMm { get; set; } = 0.8f;
+        public float BalonCapMm { get; set; } = 4.9f;
+        public float YatayBoslukMm { get; set; } = 1.3f;
+        public float DuseyBoslukMm { get; set; } = 1.1f;
+        public float? CustomHeightMm { get; set; }
         public string? OkulAdi { get; set; }
         public string? BilgilendirmeNotu { get; set; }
         public bool KisiyeOzelMi { get; set; } = false;

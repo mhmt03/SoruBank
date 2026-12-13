@@ -184,21 +184,67 @@ namespace mgtest.Controllers
         {
             public string Base64Data { get; set; } = string.Empty;
             public string QrData { get; set; } = string.Empty;
+            public bool KeyOnly { get; set; } = false;
         }
 
         [HttpPost("public-qr-check")]
         public async Task<IActionResult> PublicQrCheck([FromBody] PublicQrCheckRequest req)
         {
-            if (req == null || string.IsNullOrWhiteSpace(req.Base64Data))
-                return BadRequest(new { message = "Test formu görseli gereklidir." });
+            if (req == null)
+                return BadRequest(new { message = "Geçersiz istek." });
 
             if (string.IsNullOrWhiteSpace(req.QrData) || !TryDecodeMiniOptikQr(req.QrData, out var qrInfo))
             {
                 return BadRequest(new
                 {
-                    message = "Görselde gömülü anahtar içeren geçerli bir test QR kodu (MGTQ1) bulunamadı. Lütfen formun tamamı, 4 köşe siyah karesi ve QR kodu net görünecek şekilde çekin."
+                    message = "Görselde gömülü anahtar içeren geçerli bir test QR kodu (MGTQ1) bulunamadı. Lütfen formun sağındaki QR kod net görünecek şekilde çekin."
                 });
             }
+
+            if (string.Equals(qrInfo.IzinModu, "USR", StringComparison.OrdinalIgnoreCase))
+            {
+                var ownerText = string.IsNullOrWhiteSpace(qrInfo.OlusturanKullaniciAdi)
+                    ? "testi oluşturan yetkili öğretmen"
+                    : $"@{qrInfo.OlusturanKullaniciAdi}";
+                return StatusCode(403, new
+                {
+                    message = $"Bu sınav yalnızca {ownerText} tarafından okutulabilir (Öğrenci / genel okumaya kapalıdır)."
+                });
+            }
+
+            if (req.KeyOnly)
+            {
+                var keyList = new List<object>(qrInfo.SoruSayisi);
+                for (int q = 0; q < qrInfo.SoruSayisi; q++)
+                {
+                    char keyCh = q < qrInfo.CevapAnahtari.Length ? char.ToUpperInvariant(qrInfo.CevapAnahtari[q]) : ' ';
+                    keyList.Add(new
+                    {
+                        soruNo = q + 1,
+                        durum = "anahtar",
+                        ogrenciCevap = "",
+                        dogruCevap = keyCh == ' ' ? "" : keyCh.ToString()
+                    });
+                }
+
+                return Ok(new
+                {
+                    basarili = true,
+                    keyOnly = true,
+                    kitapcik = qrInfo.Kitapcik,
+                    soruSayisi = qrInfo.SoruSayisi,
+                    cevapAnahtari = qrInfo.CevapAnahtari,
+                    ogrenciNo = "",
+                    dogruSayisi = 0,
+                    yanlisSayisi = 0,
+                    bosSayisi = 0,
+                    uyarilar = Array.Empty<string>(),
+                    sorular = keyList
+                });
+            }
+
+            if (string.IsNullOrWhiteSpace(req.Base64Data))
+                return BadRequest(new { message = "Test formu görseli gereklidir." });
 
             var b64 = req.Base64Data;
             var commaIdx = b64.IndexOf(',');
@@ -226,14 +272,22 @@ namespace mgtest.Controllers
                 else if (keyCh != ' ' && ogrCh == keyCh) { durum = "dogru"; dogru++; }
                 else { durum = "yanlis"; yanlis++; }
 
-                sorular.Add(new { soruNo = q + 1, durum });
+                sorular.Add(new
+                {
+                    soruNo = q + 1,
+                    durum,
+                    ogrenciCevap = (ogrCh == ' ' || ogrCh == '-') ? "" : ogrCh.ToString(),
+                    dogruCevap = keyCh == ' ' ? "" : keyCh.ToString()
+                });
             }
 
             return Ok(new
             {
                 basarili = true,
+                keyOnly = false,
                 kitapcik = qrInfo.Kitapcik,
                 soruSayisi = qrInfo.SoruSayisi,
+                cevapAnahtari = qrInfo.CevapAnahtari,
                 ogrenciNo = scanRes.Numara,
                 dogruSayisi = dogru,
                 yanlisSayisi = yanlis,
@@ -255,6 +309,9 @@ namespace mgtest.Controllers
             public float YatayBoslukMm { get; set; } = 1.0f;
             public float DuseyBoslukMm { get; set; } = 0.8f;
             public string CevapAnahtari { get; set; } = string.Empty;
+            public string IzinModu { get; set; } = "ALL";
+            public string OlusturanKullaniciAdi { get; set; } = string.Empty;
+            public bool IsLegacyLayout { get; set; } = false;
         }
 
         private static bool TryDecodeMiniOptikQr(string qrText, out DecodedMiniQrInfo info)
@@ -293,12 +350,18 @@ namespace mgtest.Controllers
             int soruSayisi = Math.Clamp(int.TryParse(parts[1], out var sVal) ? sVal : 20, 1, 50);
             int secenek = (int.TryParse(parts[2], out var oVal) && oVal == 4) ? 4 : 5;
             int noHane = Math.Clamp(int.TryParse(parts[3], out var nVal) ? nVal : 5, 2, 10);
-            int sutun = Math.Clamp(int.TryParse(parts[4], out var cVal) ? cVal : 2, 1, 4);
+            int sutun = Math.Clamp(int.TryParse(parts[4], out var cVal) ? cVal : 2, 1, 5);
             float cap = Math.Clamp(float.TryParse(parts[5], System.Globalization.NumberStyles.Float, inv, out var capV) ? capV : 3.8f, 2.0f, 7.0f);
             float yatay = Math.Clamp(float.TryParse(parts[6], System.Globalization.NumberStyles.Float, inv, out var yatV) ? yatV : 1.0f, 0.2f, 5.0f);
             float dusey = Math.Clamp(float.TryParse(parts[7], System.Globalization.NumberStyles.Float, inv, out var dusV) ? dusV : 0.8f, 0.2f, 5.0f);
             string anahtar = (parts[8] ?? string.Empty).ToUpperInvariant();
             if (anahtar.Length > soruSayisi) anahtar = anahtar[..soruSayisi];
+
+            bool isLegacy = parts.Length < 10;
+            string izinModu = parts.Length >= 10 && string.Equals(parts[9]?.Trim(), "USR", StringComparison.OrdinalIgnoreCase)
+                ? "USR"
+                : "ALL";
+            string olusturan = parts.Length >= 11 ? (parts[10] ?? string.Empty).Trim() : string.Empty;
 
             info = new DecodedMiniQrInfo
             {
@@ -310,7 +373,10 @@ namespace mgtest.Controllers
                 BalonCapMm = cap,
                 YatayBoslukMm = yatay,
                 DuseyBoslukMm = dusey,
-                CevapAnahtari = anahtar
+                CevapAnahtari = anahtar,
+                IzinModu = izinModu,
+                OlusturanKullaniciAdi = olusturan,
+                IsLegacyLayout = isLegacy
             };
             return true;
         }
@@ -318,11 +384,24 @@ namespace mgtest.Controllers
         private static OptikSablonDto BuildMiniOptikSablonDto(DecodedMiniQrInfo p)
         {
             const float wMm = 210f;
-            const float hMm = 148f;
             float stepXMm = p.BalonCapMm + p.YatayBoslukMm;
             float stepYMm = p.BalonCapMm + p.DuseyBoslukMm;
+            float hMm;
+            if (p.IsLegacyLayout)
+            {
+                hMm = 148f;
+            }
+            else
+            {
+                int perColCalc = (int)Math.Ceiling((double)p.SoruSayisi / Math.Max(1, p.SoruSutun));
+                double qHeightMm = 6.5 + perColCalc * stepYMm;
+                double noHeightMm = 12.0 + 10.0 * stepYMm;
+                double needed = Math.Max(qHeightMm, Math.Max(noHeightMm, 72.0)) + 12.0;
+                hMm = (float)Math.Round(Math.Clamp(needed, 84.0, 148.0));
+            }
             float noWidthMm = 3.0f + p.NoHane * stepXMm;
 
+            float noXRaw = p.IsLegacyLayout ? 0.03f : 0.025f;
             float noW = (float)Math.Round(Math.Min(0.96f, noWidthMm / wMm), 4);
             float noH = (float)Math.Round(Math.Min(0.96f, (12.0f + 10f * stepYMm) / hMm), 4);
 
@@ -338,38 +417,85 @@ namespace mgtest.Controllers
                     Uzunluk = p.NoHane,
                     W = noW,
                     H = noH,
-                    X = (float)Math.Round(Math.Clamp(0.03f, 0.01f, 0.99f - noW), 4),
+                    X = (float)Math.Round(Math.Clamp(noXRaw, 0.01f, 0.99f - noW), 4),
                     Y = (float)Math.Round(Math.Clamp(0.04f, 0.01f, 0.99f - noH), 4)
                 }
             };
 
-            float startX = Math.Max(0.23f, (0.03f * wMm + noWidthMm + 5.0f) / wMm);
-            float colWidthMm = 3.0f + 6.5f + p.SecenekSayisi * stepXMm;
-            float colGapMm = 3.0f;
             int perCol = (int)Math.Ceiling((double)p.SoruSayisi / p.SoruSutun);
-
-            int qCursor = 1;
-            for (int c = 0; c < p.SoruSutun && qCursor <= p.SoruSayisi; c++)
+            if (p.IsLegacyLayout)
             {
-                int countInCol = Math.Min(perCol, p.SoruSayisi - qCursor + 1);
-                float colX = startX + (c * (colWidthMm + colGapMm)) / wMm;
-                float qW = (float)Math.Round(Math.Min(0.96f, (8.0f + p.SecenekSayisi * stepXMm) / wMm), 4);
-                float qH = (float)Math.Round(Math.Min(0.96f, (6.5f + countInCol * stepYMm) / hMm), 4);
+                float startX = Math.Max(0.23f, (0.03f * wMm + noWidthMm + 5.0f) / wMm);
+                float colWidthMm = 3.0f + 6.5f + p.SecenekSayisi * stepXMm;
+                float colGapMm = 3.0f;
 
-                bloklar.Add(new OptikBlokDto
+                int qCursor = 1;
+                for (int c = 0; c < p.SoruSutun && qCursor <= p.SoruSayisi; c++)
                 {
-                    Id = $"mini_q_{c + 1}",
-                    Tip = "soru",
-                    Label = $"Soru {qCursor}-{qCursor + countInCol - 1}",
-                    SoruSayisi = countInCol,
-                    BaslangicNo = qCursor,
-                    SecenekSayisi = p.SecenekSayisi,
-                    W = qW,
-                    H = qH,
-                    X = (float)Math.Round(Math.Clamp(colX, 0.01f, 0.99f - qW), 4),
-                    Y = (float)Math.Round(Math.Clamp(0.04f, 0.01f, 0.99f - qH), 4)
-                });
-                qCursor += countInCol;
+                    int countInCol = Math.Min(perCol, p.SoruSayisi - qCursor + 1);
+                    float colX = startX + (c * (colWidthMm + colGapMm)) / wMm;
+                    float qW = (float)Math.Round(Math.Min(0.96f, (8.0f + p.SecenekSayisi * stepXMm) / wMm), 4);
+                    float qH = (float)Math.Round(Math.Min(0.96f, (6.5f + countInCol * stepYMm) / hMm), 4);
+
+                    bloklar.Add(new OptikBlokDto
+                    {
+                        Id = $"mini_q_{c + 1}",
+                        Tip = "soru",
+                        Label = $"Soru {qCursor}-{qCursor + countInCol - 1}",
+                        SoruSayisi = countInCol,
+                        BaslangicNo = qCursor,
+                        SecenekSayisi = p.SecenekSayisi,
+                        W = qW,
+                        H = qH,
+                        X = (float)Math.Round(Math.Clamp(colX, 0.01f, 0.99f - qW), 4),
+                        Y = (float)Math.Round(Math.Clamp(0.04f, 0.01f, 0.99f - qH), 4)
+                    });
+                    qCursor += countInCol;
+                }
+            }
+            else
+            {
+                var rawCols = new List<(int colIndex, int qStart, int count)>();
+                int qCursor = 1;
+                for (int c = 0; c < p.SoruSutun && qCursor <= p.SoruSayisi; c++)
+                {
+                    int countInCol = Math.Min(perCol, p.SoruSayisi - qCursor + 1);
+                    rawCols.Add((c, qCursor, countInCol));
+                    qCursor += countInCol;
+                }
+                int actualCols = Math.Max(1, rawCols.Count);
+                double eachColW = (8.0 + p.SecenekSayisi * stepXMm) / wMm;
+                double leftStart = 0.025 + (noWidthMm / wMm) + (3.5 / wMm);
+                double minGap = 2.0 / wMm;
+                double neededForCols = actualCols * eachColW + Math.Max(0, actualCols - 1) * minGap;
+                double rightLimit = Math.Min(0.80, Math.Max(0.705, leftStart + neededForCols + 0.01));
+                double availSpan = Math.Max(neededForCols, rightLimit - leftStart);
+                double extraSpace = Math.Max(0.0, availSpan - actualCols * eachColW);
+                double gap = Math.Min(0.045, extraSpace / (actualCols + 1));
+                double totalUsed = actualCols * eachColW + Math.Max(0, actualCols - 1) * gap;
+                double firstColX = leftStart + Math.Max(0.0, (availSpan - totalUsed) / 2.0);
+
+                for (int idx = 0; idx < rawCols.Count; idx++)
+                {
+                    var rc = rawCols[idx];
+                    float colX = (float)Math.Round(firstColX + idx * (eachColW + gap), 4);
+                    float qW = (float)Math.Round(Math.Min(0.96, eachColW), 4);
+                    float qH = (float)Math.Round(Math.Min(0.96f, (6.5f + rc.count * stepYMm) / hMm), 4);
+
+                    bloklar.Add(new OptikBlokDto
+                    {
+                        Id = $"mini_q_{rc.colIndex + 1}",
+                        Tip = "soru",
+                        Label = $"Soru {rc.qStart}-{rc.qStart + rc.count - 1}",
+                        SoruSayisi = rc.count,
+                        BaslangicNo = rc.qStart,
+                        SecenekSayisi = p.SecenekSayisi,
+                        W = qW,
+                        H = qH,
+                        X = (float)Math.Round(Math.Clamp(colX, 0.01f, 0.99f - qW), 4),
+                        Y = (float)Math.Round(Math.Clamp(0.04f, 0.01f, 0.99f - qH), 4)
+                    });
+                }
             }
 
             return new OptikSablonDto
@@ -383,6 +509,7 @@ namespace mgtest.Controllers
                 BalonCapMm = p.BalonCapMm,
                 YatayBoslukMm = p.YatayBoslukMm,
                 DuseyBoslukMm = p.DuseyBoslukMm,
+                CustomHeightMm = p.IsLegacyLayout ? null : hMm,
                 KisiyeOzelMi = false,
                 Alanlar = new List<OptikAlanDto>
                 {
