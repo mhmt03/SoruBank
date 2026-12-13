@@ -887,6 +887,12 @@ namespace mgtest.Services
                 {
                     scale = (double)maxCx / oCx;
                 }
+                else if (resimBoyutu.StartsWith("fixed:", StringComparison.OrdinalIgnoreCase)
+                    && double.TryParse(resimBoyutu.Substring(6), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double fixedMm))
+                {
+                    long targetCx = Math.Min(maxCx, Math.Max(720000L, (long)(fixedMm * 36000.0)));
+                    scale = (double)targetCx / oCx;
+                }
                 else if (oCx > maxCx)
                 {
                     scale = (double)maxCx / oCx;
@@ -895,10 +901,13 @@ namespace mgtest.Services
                 long finalCx = (long)(oCx * scale);
                 long finalCy = (long)(oCy * scale);
 
-                if (finalCy > maxCy && finalCy > 0)
+                long effectiveMaxCy = (resimBoyutu == "fit" || resimBoyutu.StartsWith("fixed:", StringComparison.OrdinalIgnoreCase))
+                    ? 8200000L
+                    : maxCy;
+                if (finalCy > effectiveMaxCy && finalCy > 0)
                 {
-                    double hRatio = (double)maxCy / finalCy;
-                    finalCy = maxCy;
+                    double hRatio = (double)effectiveMaxCy / finalCy;
+                    finalCy = effectiveMaxCy;
                     finalCx = (long)(finalCx * hRatio);
                 }
 
